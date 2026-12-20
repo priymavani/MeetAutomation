@@ -1,0 +1,13 @@
+# Local trust boundary
+
+The dashboard confirms each close operation. By default only a saved assignment matching the current attempt, meeting and email is eligible. Pinned and navigating tabs are skipped. Including older tabs explicitly allows an exact URL and email match in the paired profile for a timed-out or cancelled row of the latest meeting workflow. That hint identifies a tab, not proof of who is inside the call. Never enable this option if a manually opened matching tab should stay open.
+
+The scripting permission lets the worker restore its two bundled content scripts to a matching Meet tab opened before an extension reload. It does not accept code from the controller. A URL email hint selects a candidate tab, never proof of admission.
+
+Version 1.1.0 adds a Google Account host permission for background identity checks. The worker requests Google Account pages with the profile's existing session and asks Google for a known email when a slot scan misses it. It reads the active account label, never forwards page content and sends only names, emails and signed-out email matches to the paired controller. No cookie API permission is requested. Discovery is profile-wide and includes any newly signed-in Google identity. Use a dedicated browser profile if other users share this device.
+
+Run under a trusted Windows account on a private machine. Loopback, Host, Origin and custom request headers protect against unrelated web pages. Native programs can forge HTTP headers. Any user or process with local controller access can read the shared pairing key and reports, change settings or initiate browser launches. Do not share the computer session, forward ports or publish this service.
+
+The random key stays in .local-pairing and extension local storage. Protect the project and database with Windows permissions. Stop the controller and move the key to private backup storage to rotate, then restart and pair each profile again. Never commit .env, keys, logs or exported reports. The application stores email addresses and meeting metadata in MongoDB until manually removed. It does not collect Google credentials, OTPs, session cookies or tokens.
+
+Only configure trusted browser installations. The launcher checks the executable basename and starts it directly without arguments or shell. It does not verify signatures or select a profile. A paired extension and its human operator are trusted to report truthfully. Reports are self-attestations, unsuitable for proving attendance. The extension has storage, alarms, loopback and Meet access. It attempts to turn off the microphone and camera only on assigned pre-join pages with unambiguous English labels. It does not request device access, turn devices on or click admission or login controls.
