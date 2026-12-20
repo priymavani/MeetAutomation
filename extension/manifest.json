@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "MeetAutomation",
+  "version": "2.0.0",
+  "permissions": [
+    "storage",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://myaccount.google.com/*",
+    "https://meet.google.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "observe.js",
+        "prejoin.js"
+      ]
+    }
+  ]
+}
