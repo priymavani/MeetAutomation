@@ -1,0 +1,1 @@
+Follow C:\Users\priy\.codex\RTK.md. Use JavaScript and npm. Run npm run verify before delivery. Keep tests isolated from saved accounts. Never automate login, media controls or admission. Require explicit human observation for participation. Update PLANS.md and docs with evidence.
