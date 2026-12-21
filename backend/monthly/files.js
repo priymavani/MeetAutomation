@@ -3,7 +3,7 @@ import { resolve, basename } from "node:path";
 import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
 import { parse } from "csv-parse/sync";
-import ExcelJS from "exceljs";
+import { readSheet } from "read-excel-file/node";
 import { z } from "zod";
 import { line, id } from "./domain.js";
 export function problem(message) {
@@ -123,7 +123,11 @@ export async function extract(bytes, mime) {
         const { createCanvas } = await import("@napi-rs/canvas");
         const base = page.getViewport({ scale: 1 });
         const viewport = page.getViewport({
-          scale: Math.min(2, 2000 / Math.max(base.width, base.height)),
+          scale: Math.min(
+            3.5,
+            4000 / Math.max(base.width, base.height),
+            Math.sqrt(10000000 / (base.width * base.height)),
+          ),
         });
         const canvas = createCanvas(
           Math.ceil(viewport.width),
@@ -150,6 +154,10 @@ export const person = z
   .object({
     name: line,
     email: z.email().toLowerCase(),
+    phone: z
+      .string()
+      .regex(/^(?:[+\d][\d ()-]{5,22})?$/)
+      .optional(),
     consent: z
       .union([z.boolean(), z.enum(["true", "false", "yes", "no", ""])])
       .transform((v) => [true, "true", "yes"].includes(v))
@@ -167,13 +175,11 @@ export async function importPeople(bytes, format) {
       skip_empty_lines: true,
     });
   else if (format === "xlsx") {
-    const book = new ExcelJS.Workbook();
-    await book.xlsx.load(bytes);
-    const sheet = book.worksheets[0];
-    if (!sheet || sheet.rowCount > 2001) problem("Import up to 2,000 people.");
-    const [head, ...rest] = sheet.getSheetValues().slice(1);
+    const [head, ...rest] = await readSheet(bytes);
+    if (!head || rest.length > 2000 || head.some((k) => typeof k !== "string"))
+      problem("Check column headers and import up to 2,000 people.");
     rows = rest.map((row) =>
-      Object.fromEntries(head.slice(1).map((k, i) => [k, row[i + 1] ?? ""])),
+      Object.fromEntries(head.map((k, i) => [k, row[i] ?? ""])),
     );
   } else problem("Choose CSV, XLSX or JSON.");
   return z
