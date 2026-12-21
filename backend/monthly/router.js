@@ -24,7 +24,9 @@ import {
   person,
   problem,
 } from "./files.js";
-import { analyze, generate } from "./ai.js";
+import { analyze } from "./ai.js";
+import { chat, syncFeedback } from "./chat.js";
+import { importBrowserChat, shareUrl } from "./browser.js";
 import { localAnalysis } from "./local-analysis.js";
 const answers = z.record(
   z.string().regex(/^[A-Za-z][\w-]{0,63}$/),
@@ -55,7 +57,9 @@ export function monthlyRouter(changed, clientFor) {
           if (event)
             await db.Log.create({
               eventId: event.id,
-              action: path.split("/").at(-1),
+              action: path.endsWith("/sessions/:key")
+                ? "Gemini · " + req.body.action
+                : path.split("/").at(-1),
             });
           changed();
         }
@@ -121,6 +125,39 @@ export function monthlyRouter(changed, clientFor) {
         : [],
     };
   });
+  route("post", "/:event/configuration", async (r, res, e) => {
+    const config = eventInput
+      .pick({
+        date: true,
+        meetUrl: true,
+        meetingId: true,
+        preUrl: true,
+        feedbackUrl: true,
+        nominationUrl: true,
+        instructions: true,
+      })
+      .partial()
+      .parse(r.body);
+    if (config.meetingId) {
+      const m = await Meeting.findById(config.meetingId);
+      if (!m || (config.meetUrl && m.meetingUrl !== config.meetUrl))
+        problem("Select the matching meeting.");
+      config.meetUrl = m.meetingUrl;
+    }
+    if (
+      e.meetingId &&
+      !config.meetingId &&
+      config.meetUrl &&
+      e.meetUrl !== config.meetUrl
+    )
+      problem("Choose a matching meeting record.");
+    if (
+      config.instructions !== undefined &&
+      config.instructions !== e.instructions
+    )
+      e.approved = false;
+    return e.set(config).save();
+  });
   route("post", "/:event/ambassador", async (r, res, e) => {
     const p = z
       .object({ name: line, email: z.email().toLowerCase(), gid: line })
@@ -144,7 +181,7 @@ export function monthlyRouter(changed, clientFor) {
         role: kind,
         "file.hash": file.hash,
       });
-      if (prev && prev.pages.length) return prev;
+      if (prev && prev.pages.length && r.query.reprocess !== "1") return prev;
       const d =
         prev ||
         (await db.Document.create({
@@ -204,6 +241,9 @@ export function monthlyRouter(changed, clientFor) {
   route("post", "/:event/requirements", async (r, res, e) =>
     persistAnalysis(e, analysis.parse(r.body), true),
   );
+  route("post", "/:event/draft-requirements", async (r, res, e) =>
+    persistAnalysis(e, analysis.parse(r.body), false),
+  );
   route("post", "/:event/prompts", async (r, res, e) => {
     if (!e.approved) problem("Approve the event requirements first.");
     const fields = await db.Schema.findOne({
@@ -252,6 +292,20 @@ export function monthlyRouter(changed, clientFor) {
     "/:event/import",
     async (r, res, e) => {
       const people = await importPeople(r.body, r.query.format);
+      const existing = await db.Member.find({
+        eventId: e.id,
+        email: { $in: people.map((p) => p.email) },
+      }).select("email name");
+      if (r.query.preview === "1")
+        return { people, existing: existing.map((p) => p.email) };
+      if (
+        existing.some(
+          (p) => people.find((row) => row.email === p.email)?.name !== p.name,
+        )
+      )
+        problem(
+          "Conflicting names for a registered email. Resolve the profile first.",
+        );
       for (const p of people) await enroll(e, p);
       return { count: people.length };
     },
@@ -260,7 +314,12 @@ export function monthlyRouter(changed, clientFor) {
   route("post", "/:event/sessions", async (r, res, e) => {
     const p = await owned(db.Prompt, e.id, r.body.promptId);
     if (!p.approved) problem("Select an approved prompt.");
-    const direction = line.parse(r.body.direction);
+    const parsed = line.safeParse(r.body.direction);
+    if (!parsed.success)
+      problem(
+        "Enter a creative direction of 1–500 characters. The approved prompt is included automatically.",
+      );
+    const direction = parsed.data;
     let author, member;
     if (r.body.memberId) {
       member = await owned(db.Member, e.id, r.body.memberId);
@@ -292,32 +351,114 @@ export function monthlyRouter(changed, clientFor) {
   route("post", "/:event/sessions/:key", async (r, res, e) => {
     const s = await owned(db.Session, e.id, r.params.key);
     const action = z
-      .enum(["open", "generate", "collect", "cancel", "verify"])
+      .enum([
+        "open",
+        "next",
+        "capture",
+        "shared",
+        "paste",
+        "account",
+        "generate",
+        "reply",
+        "remaining",
+        "extract",
+        "collect",
+        "cancel",
+        "verify",
+      ])
       .parse(r.body.action);
     const entry = await owned(db.Entry, e.id, String(s.entryId));
-    if (action === "open") {
-      const a = s.accountId && (await Account.findById(s.accountId));
-      const c = a?.isActive && clientFor(a.browserId);
+    if (s.status === "CANCELLED") problem("This session was cancelled.");
+    if (
+      entry.kind === "PARTICIPANT" &&
+      !(await db.Member.exists({
+        eventId: e.id,
+        participantId: entry.participantId,
+        email: entry.author,
+        consent: true,
+      }))
+    )
+      problem("Check participant consent and email.");
+    if (action === "account") {
+      const account = await Account.findById(id.parse(r.body.accountId));
       if (
-        !c ||
-        !(await c
-          .timeout(4000)
-          .emitWithAck("monthlyGemini", { email: a.email })
-          .catch(() => false))
+        !account?.isActive ||
+        (entry.kind === "PARTICIPANT" && entry.author !== account.email)
       )
-        problem("Open the paired profile and reload its extension.");
-      s.status = "WAITING_FOR_USER";
+        problem("Select the author's active account.");
+      s.accountId = account.id;
     }
-    if (action === "generate") {
+    if (
+      entry.verified &&
+      ["shared", "capture", "paste", "next"].includes(action)
+    )
+      problem("This entry is verified.");
+    if (action === "paste") {
+      const source = r.body.source ? shareUrl.parse(r.body.source) : "";
+      const content = z.string().trim().min(1).max(180000).parse(r.body.output);
+      let turns = [{ role: "assistant", content }];
+      if (content.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(content);
+          if (Array.isArray(parsed) && parsed[0]?.role) turns = parsed;
+        } catch {
+          /* A timestamped script can also begin with a bracket. */
+        }
+      }
+      await importBrowserChat(e, s, entry, turns, source);
+    }
+    if (["open", "next", "capture", "shared"].includes(action)) {
+      if (!s.accountId)
+        problem("Choose a Google account in this session first.");
+      const a = s.accountId && (await Account.findById(s.accountId));
+      if (
+        !a?.isActive ||
+        (entry.kind === "PARTICIPANT" && entry.author !== a.email)
+      )
+        problem("Check the linked Google account.");
+      const c = a?.isActive && clientFor(a.browserId);
+      if (!c)
+        problem("The selected profile is offline. Open its browser first.");
+      if (!c.handshake?.auth?.geminiWorkspace)
+        problem(
+          "Reload MeetAutomation 2.1.0 in the selected profile and allow Gemini site access.",
+        );
+      const source = action === "shared" ? shareUrl.parse(r.body.source) : "";
+      const message =
+        action === "next" ? prose.min(1).parse(r.body.message) : "";
+      const opened = await c
+        .timeout(35000)
+        .emitWithAck("geminiWorkspace", {
+          email: a.email,
+          session: s.id,
+          action,
+          source,
+          message,
+          prompt: source ? "" : s.prompt,
+        })
+        .catch(() => null);
+      if (opened === null)
+        problem(
+          "No response. Reload MeetAutomation 2.1.0 in the selected profile.",
+        );
+      if (opened?.error) problem(String(opened.error).slice(0, 300));
+      if (source || action === "capture")
+        await importBrowserChat(e, s, entry, opened?.turns, source);
+      else if (!opened?.ready)
+        problem("Check the signed-in Google account and retry.");
+      else if (!s.output && !s.browserChat) s.status = "WAITING_FOR_USER";
+    }
+    if (["generate", "reply", "remaining", "extract"].includes(action)) {
+      if (entry.verified) problem("This entry is verified.");
+      if (r.body.turn !== undefined && r.body.turn !== s.messages.length)
+        problem("Conversation updated. Refresh before sending.");
+      if (action === "reply" && !r.body.message?.trim())
+        problem("Enter your reply.");
       s.status = "GENERATING";
       await s.save();
       changed();
       try {
-        s.output = await generate(
-          "Help the author develop their own creative work. Never invent past usage, assets or proof.",
-          s.prompt,
-        );
-        s.status = "COLLECTING_ARTIFACTS";
+        await chat(e, s, entry, action, r.body.message);
       } catch (err) {
         s.status = "FAILED";
         s.error = err.public ? err.message : "Generation failed";
@@ -326,11 +467,16 @@ export function monthlyRouter(changed, clientFor) {
       }
     }
     if (action === "collect") {
+      if (!s.messages.length && s.output)
+        s.messages.push({ role: "assistant", content: s.output });
       s.output = z.string().min(1).max(60000).parse(r.body.output);
+      s.messages.push({ role: "assistant", content: s.output });
       s.status = "COLLECTING_ARTIFACTS";
     }
     if (action === "cancel") s.status = "CANCELLED";
     if (action === "verify") {
+      if (!e.approved || !e.requirements?.deliverables?.length)
+        problem("Approve at least one required deliverable first.");
       const missing = completeness(
         e.requirements,
         await db.Artifact.find({ eventId: e.id, entryId: entry.id }),
@@ -342,6 +488,8 @@ export function monthlyRouter(changed, clientFor) {
       s.status = "COMPLETED";
     }
     await s.save();
+    if (!["open", "next", "account", "cancel"].includes(action))
+      await syncFeedback(e, entry);
     return s;
   });
   route("post", "/:event/artifacts", async (r, res, e) => {
@@ -385,7 +533,9 @@ export function monthlyRouter(changed, clientFor) {
     const a = await owned(db.Artifact, e.id, r.params.key);
     if (!a.file && !a.text && !a.url) problem("Supply actual content first.");
     a.verified = true;
-    return a.save();
+    await a.save();
+    await syncFeedback(e, await owned(db.Entry, e.id, String(a.entryId)));
+    return a;
   });
   route("get", "/:event/files/:group/:key", async (r, res, e) => {
     const model = r.params.group === "document" ? db.Document : db.Artifact;
@@ -430,7 +580,8 @@ export function monthlyRouter(changed, clientFor) {
         { responseId: previous.id },
         {
           $set: {
-            ...filter,
+            eventId: e.id,
+            participantId: member.participantId,
             receipt,
             status,
             [action === "verified" ? "verifiedAt" : "submittedAt"]: new Date(),
@@ -444,14 +595,20 @@ export function monthlyRouter(changed, clientFor) {
     if (["SUBMITTED", "VERIFIED"].includes(previous?.status))
       problem("Submission already recorded.");
     const entry = await db.Entry.findOne({
+      ...(kind === "feedback" && previous?.entryId
+        ? { _id: previous.entryId }
+        : {}),
       eventId: e.id,
       participantId: member.participantId,
-      verified: true,
+      ...(action === "draft" && previous?.entryId ? {} : { verified: true }),
     });
     if (kind === "feedback" && !entry)
       problem("Verify this participant's entry first.");
     const artifacts = entry
-      ? await db.Artifact.find({ entryId: entry.id, verified: true })
+      ? await db.Artifact.find({
+          entryId: entry.id,
+          ...(entry.verified ? { verified: true } : {}),
+        })
       : [];
     const ambassador =
       e.ambassadorId && (await db.Ambassador.findById(e.ambassadorId));
@@ -475,6 +632,7 @@ export function monthlyRouter(changed, clientFor) {
       {
         $set: {
           schemaId: schema.id,
+          entryId: kind === "feedback" ? entry.id : null,
           email: member.email,
           answers: mapped,
           missing,
@@ -499,6 +657,8 @@ export function monthlyRouter(changed, clientFor) {
       })
       .parse(r.body);
     const entry = await owned(db.Entry, e.id, data.entryId);
+    if (new Set(data.evidence).size < (e.requirements?.minimumEvidence || 1))
+      problem("Supply the required number of distinct event evidence links.");
     if (entry.kind !== "PARTICIPANT" || !entry.verified)
       problem("Select a verified participant entry.");
     const member = await db.Member.findOne({
@@ -536,8 +696,50 @@ export function monthlyRouter(changed, clientFor) {
       approved: true,
     }).sort({ version: -1 });
     if (
+      !(await db.Response.exists({
+        eventId: e.id,
+        participantId: member.participantId,
+        kind: "feedback",
+        entryId: entry.id,
+        status: "VERIFIED",
+      }))
+    )
+      problem("Select the entry confirmed in this participant's feedback.");
+    const ambassador =
+      e.ambassadorId && (await db.Ambassador.findById(e.ambassadorId));
+    const artifacts = await db.Artifact.find({
+      eventId: e.id,
+      entryId: entry.id,
+      verified: true,
+    });
+    for (const f of schema?.fields || []) {
+      if (f.source === "AMBASSADOR_PROFILE")
+        data.answers[f.id] = ambassador?.[f.mapping];
+      if (f.source === "PARTICIPANT_PROFILE")
+        data.answers[f.id] = member.profile[f.mapping];
+      if (f.source === "GENERATED_ARTIFACT") {
+        const a = artifacts.find((a) => a.title === f.artifact);
+        if (f.type === "file" && a?.file) {
+          await bytesFor(e.id, a.file);
+          data.answers[f.id] = "artifact:" + a.id;
+        } else data.answers[f.id] = a?.url || a?.text;
+      }
+    }
+    if (
       !schema?.fields.length ||
-      invalidFields(schema.fields, data.answers).length
+      invalidFields(
+        schema.fields.filter(
+          (f) =>
+            !(
+              f.type === "file" &&
+              f.source === "GENERATED_ARTIFACT" &&
+              artifacts.some(
+                (a) => a.file && data.answers[f.id] === "artifact:" + a.id,
+              )
+            ),
+        ),
+        data.answers,
+      ).length
     )
       problem("Complete the reviewed nomination fields.");
     return db.Nomination.findOneAndUpdate(
