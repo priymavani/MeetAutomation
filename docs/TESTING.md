@@ -1,5 +1,7 @@
 # Reproduce verification
 
+Run npm run verify for lint, the production frontend build, domain tests, MongoDB integration tests, the isolated extension test and Chromium UI tests. Monthly integration fixtures use temporary artifact storage. Tests supply simulated consent, attendance and receipts. All external AI calls in tests use mocks.
+
 Use a local MongoDB on 127.0.0.1:27017 with permission to create and drop isolated test databases. Tests generate a random meet_test_ database per fixture and only drop that database. Reserve ports 3210 and 4210 and leave 4209 unused. Stop Next before rebuilding.
 
 Install dependencies using npm ci. Use Chrome at the standard Program Files location or set CHROME_PATH. Supply CHROMIUM_PATH for an extension-capable test browser or install Chromium with npx playwright install chromium. The worker test also looks in the local Playwright cache.
