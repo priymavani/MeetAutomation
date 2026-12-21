@@ -1,5 +1,15 @@
 # Acceptance tracker
 
+- Gemini 2.1 adds account-checked prompt entry, same-tab follow-ups and local extraction from shared or linked chats. tests/worker.test.js exercises the unpacked extension on an isolated page. tests/browser.test.js and tests/chat.test.js cover matching, evidence boundaries and participant draft protection.
+
+- Gemini workspace implements multi-turn chat, draft artifact extraction, account selection and participant feedback preparation. tests/chat.test.js covers saved conversation recovery, protected evidence and demonstration isolation with a simulated provider.
+
+- [x] Validate the Gemini creative direction before submission and return a field-specific error for empty or overlong input.
+
+- [x] Reproduced the localhost connection failure. Redirect the dashboard to the numeric loopback origin and cover deep links and live updates in the Chrome test.
+
+Task 2 phases 1–15 have implementation and verification records in docs/TASK_2_VERIFICATION_REPORT.md. The December source material is loaded for administrator review. The local workflow supports creation through nomination preparation. Real provider and Google acceptance require the configured service and authorized operator.
+
 - [x] 1.6.0 adds single and selected tab closing with filtered selection, browser acknowledgments, and optional matching for older sessions. Lint, build and 11 tests passed.
 
 - [x] 1.5.0 adds per-participant reopening and in-call detection without an observed click or a working microphone. Lint, build and 11 tests passed. Four installed extensions reloaded. No historical join inferred.
