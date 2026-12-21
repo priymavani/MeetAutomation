@@ -87,6 +87,10 @@ export const Session = record(
     status: String,
     prompt: String,
     output: String,
+    browserChat: data,
+    messages: [
+      { role: { type: String, enum: ["user", "assistant"] }, content: String },
+    ],
     error: String,
   },
   ["entryId"],
@@ -109,6 +113,7 @@ export const Artifact = record("artifacts", {
 export const Response = record(
   "formResponses",
   {
+    entryId: key,
     eventId: key,
     participantId: key,
     email: String,
