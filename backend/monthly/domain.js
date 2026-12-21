@@ -101,6 +101,7 @@ export const requirements = z.strictObject({
   criteria: list,
   participation: list,
   nomination: list,
+  minimumEvidence: z.int().min(1).max(100).default(1),
   conflicts: list,
 });
 export const analysis = z.strictObject({
@@ -123,7 +124,10 @@ export function invalidFields(schema, answers) {
   return schema
     .filter((f) => {
       const v = answers[f.id];
-      if (f.rules.when && answers[f.rules.when.field] !== f.rules.when.equals)
+      if (
+        f.rules?.when &&
+        answers[f.rules?.when.field] !== f.rules?.when.equals
+      )
         return false;
       if (
         v === undefined ||
@@ -142,8 +146,8 @@ export function invalidFields(schema, answers) {
         const n = Number(v);
         return (
           !Number.isFinite(n) ||
-          n < (f.rules.min ?? -Infinity) ||
-          n > (f.rules.max ?? Infinity)
+          n < (f.rules?.min ?? -Infinity) ||
+          n > (f.rules?.max ?? Infinity)
         );
       }
       if (f.type === "checkbox")
@@ -151,7 +155,7 @@ export function invalidFields(schema, answers) {
       if (f.type === "grid")
         return (
           typeof v !== "object" ||
-          (f.rules.rows || []).some((row) => !f.options.includes(v[row]))
+          (f.rules?.rows || []).some((row) => !f.options.includes(v[row]))
         );
       if (["radio", "dropdown"].includes(f.type)) return !f.options.includes(v);
       return typeof v !== "string";
