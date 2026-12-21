@@ -1,6 +1,12 @@
 import { analysis, fieldTypes, sources } from "./domain.js";
 import { problem } from "./files.js";
-export async function generate(system, input, json = false, fetcher = fetch) {
+export async function generate(
+  system,
+  input,
+  json = false,
+  fetcher = fetch,
+  messages,
+) {
   const key = process.env.MONTHLY_AI_KEY;
   if (!key)
     problem(
@@ -27,7 +33,7 @@ export async function generate(system, input, json = false, fetcher = fetch) {
       model: process.env.MONTHLY_AI_MODEL || "gemini-2.5-flash",
       messages: [
         { role: "system", content: system },
-        { role: "user", content: JSON.stringify(input) },
+        ...(messages || [{ role: "user", content: JSON.stringify(input) }]),
       ],
       ...(json ? { response_format: { type: "json_object" } } : {}),
     }),
