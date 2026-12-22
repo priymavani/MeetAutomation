@@ -32,6 +32,13 @@ export async function run(fn) {
   }
 }
 export function subscribe() {
+  // The controller accepts the numeric loopback origin for both HTTP and Socket.IO.
+  if (window.location.hostname === "localhost") {
+    const dashboard = new URL(window.location.href);
+    dashboard.hostname = "127.0.0.1";
+    window.location.replace(dashboard.href);
+    return;
+  }
   const socket = io(base() + "/ui", { transports: ["websocket"] });
   let closed = false,
     n = 0;
