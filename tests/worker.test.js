@@ -75,6 +75,36 @@ test(
       r.fulfill({ contentType: "text/html", body: "<p>Offline mock page</p>" }),
     );
     const email = "simulated@example.org";
+    await ctx.route("https://gemini.google.com/**", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: '<button aria-label="Google Account: Alice (alice@example.org)">Alice</button><div role="textbox" contenteditable="true"></div>',
+      }),
+    );
+    const runGemini = (action) =>
+      worker.evaluate(
+        (action) =>
+          globalThis.geminiWorkspace({
+            action,
+            session: "test",
+            email: "alice@example.org",
+            prompt: "Test prompt",
+            message: "Next",
+          }),
+        action,
+      );
+    assert.deepEqual(await runGemini("open"), { ready: true });
+    const gem = ctx
+      .pages()
+      .find((p) => p.url().startsWith("https://gemini.google.com/"));
+    assert.equal(await gem.getByRole("textbox").innerText(), "Test prompt");
+    await gem.setContent(
+      '<button aria-label="Google Account: Alice (alice@example.org)">Alice</button><div class="query-text">Test prompt</div><message-content>Plan: Test</message-content><div role="textbox" contenteditable="true"></div>',
+    );
+    assert.deepEqual(await runGemini("next"), { ready: true });
+    assert.equal(await gem.getByRole("textbox").innerText(), "Next");
+    assert.equal((await runGemini("capture")).turns.length, 2);
+    await gem.close();
     const a = (
       await api("post", "/accounts", {
         browserId: b._id,

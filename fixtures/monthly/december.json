@@ -1,0 +1,58 @@
+{
+  "name": "My 2027: Make It Happen Night",
+  "month": "2026-12",
+  "description": "Google Student Ambassador monthly product trial",
+  "instructions": "Choose a 2027 focus, plan with Gemini, prepare a vision board and motivational track, present to the room, and record the actual vote.",
+  "requirements": {
+    "theme": "My 2027: Make It Happen Night",
+    "objective": "Present a 2027 plan using a vision board and an original motivational track.",
+    "tools": [
+      "Gemini Chat",
+      "Google Docs",
+      "Nano Banana",
+      "Lyria"
+    ],
+    "deliverables": [
+      "2027 focus area",
+      "Detailed 2027 plan",
+      "Vision board title",
+      "Vision board style",
+      "Colour palette",
+      "One-line motto",
+      "Vision board image",
+      "Nano Banana generation prompt",
+      "Actual Nano Banana session link",
+      "Actual follow-up prompts",
+      "Motivational track title",
+      "Musical genre",
+      "Three-to-six-word hook",
+      "Original short lyrics",
+      "Lyria generation prompt",
+      "Original motivational track",
+      "Shareable Lyria track link",
+      "Google Document link",
+      "Gemini planning conversation link",
+      "60-second presentation script"
+    ],
+    "restrictions": [
+      "Google Sans, 12 pt in the Google Document",
+      "Original track duration 15–30 seconds",
+      "Verify sharing permissions"
+    ],
+    "criteria": [
+      "Room vote: Pin It or Rewind"
+    ],
+    "participation": [
+      "10 to 100 participants",
+      "Pre-survey and feedback for each participant"
+    ],
+    "nomination": [
+      "At least three actual event photos or short videos",
+      "Actual meeting recording Drive link",
+      "Winner's board, track and plan",
+      "Ambassador details, winner details, selection reason, ratings and promotional channel"
+    ],
+    "minimumEvidence":3,
+    "conflicts": []
+  }
+}

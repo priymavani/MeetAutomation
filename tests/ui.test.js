@@ -50,6 +50,24 @@ test(
       page.getByText(text, { exact: true }).first().waitFor();
     await page.goto(origin);
     await see("Live updates");
+    const deepLink = "/monthly?view=history#events";
+    await page.goto(origin.replace("127.0.0.1", "localhost") + deepLink);
+    await page.waitForURL(origin + deepLink);
+    await see("Live updates");
+    await nav("Dashboard");
+    await nav("Monthly events");
+    await page
+      .getByLabel("Event name", { exact: true })
+      .fill("Student film festival");
+    await page.getByLabel("Month", { exact: true }).fill("2027-02");
+    await click("Create event");
+    await nav("2027-02 · Student film festival");
+    await see("Event workspace");
+    await click("Requirements");
+    await see("Upload source documents");
+    await click("Workflow logs");
+    await click("pause");
+    await see("Paused");
     await nav("Browsers");
     const s = await register({ recheck: true });
     await see("Edge / Test profile");
