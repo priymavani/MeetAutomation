@@ -1,4 +1,4 @@
-importScripts("socket.js", "discovery.js", "close.js", "observe.js");
+importScripts("socket.js", "discovery.js", "close.js", "observe.js", "gemini.js");
 const storage = chrome.storage.local;
 storage.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 let socket, timer;
@@ -18,7 +18,7 @@ async function connect() {
   if (version !== connectionVersion) return;
   const { port, ...auth } = config;
   const s = (socket = io("http://127.0.0.1:" + port, {
-    auth: { ...auth, discovery: true, recheck: true },
+    auth: { ...auth, discovery: true, recheck: true, geminiWorkspace:true },
     transports: ["websocket"],
     reconnectionDelay: 1500,
     reconnectionDelayMax: 30000,
@@ -45,13 +45,10 @@ async function connect() {
     if (reason !== "io server disconnect") status("Reconnecting");
   });
   s.on("problem", status);
-  s.on("monthlyGemini", async ({email}, reply) => {
-    if(typeof email!=="string" || typeof reply!=="function")return;
-    try {
-      if(await verifyIdentity(email)!==true)return reply(false);
-      await chrome.tabs.create({url:"https://gemini.google.com/app?authuser="+encodeURIComponent(email)});
-      reply(true);
-    } catch { reply(false); }
+  s.on("geminiWorkspace", async (job, reply) => {
+    if(typeof reply!=="function")return;
+    try { reply(await globalThis.geminiWorkspace(job)); }
+    catch { reply({error:"Gemini tab unavailable. Reopen it or import a shared chat."}); }
   });
   s.on("closeTabs", async (jobs, reply) => {
     if (
