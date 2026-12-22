@@ -1,6 +1,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+.conversation { display:grid; gap:14px; margin:16px 0; min-width:0; }
+.conversation textarea,.conversation article {padding:14px; border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper);width:100%}
+.conversation article.user {background:var(--tint)}
+.conversation pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;}
+.conversation .turns {display:grid;gap:10px;max-height:52vh;overflow:auto}
+.conversation progress {width:100%;accent-color:var(--accent)}
+.conversation [role=alert] {color:#dc5252}
+.conversation select {max-width:100%}
 .monthlyForm {display:grid;gap:.75rem;max-width:52rem;margin:1rem 0 1.5rem}
 .monthlyForm label {display:grid;gap:.25rem}
 .monthlyForm textarea {width:100%;padding:.7rem;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:.5rem}
