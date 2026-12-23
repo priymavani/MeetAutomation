@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Monthly from "./monthly";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   Video,
   LayoutDashboard,
@@ -15,33 +15,46 @@ import {
   ArrowRight,
   Play,
   Plus,
-  UserCheck,
+  CalendarDays,
+  PanelLeft,
+  ChevronRight,
+  Layers,
+  ClipboardList,
+  FileText,
+  MessagesSquare,
+  Award,
+  Activity,
+  Menu,
+  UserRound,
   Clock,
   Download,
-  Search,
   Trash2,
   Pencil,
 } from "lucide-react";
 import { useStore, notify, request, run, subscribe } from "./state";
+
+import Overview from "./overview";
+import SystemOps from "./system-ops";
+import { useEvents, Modal, Logo, Badge, tabs, slug } from "./ui";
 const pages = [
-  ["", "Dashboard", LayoutDashboard],
+  ["", "Dashboard", LayoutDashboard, "Overview"],
+  ["controller", "Meeting controller", Video, "Task 1 · Meetings"],
   ["browsers", "Browsers", Monitor],
-  ["accounts", "Accounts", Users],
+  ["accounts", "Google accounts", UserRound],
   ["history", "Meeting history", History],
-  ["monthly", "Monthly events", Users],
-  ["settings", "Settings", Settings],
+  ["monthly", "Monthly events", CalendarDays, "Task 2 · Events"],
+  ["master-prompt", "Master prompts", FileText],
+  ["responses", "Responses", MessagesSquare],
+  ["participants", "Participants", Users],
+  ["forms", "Forms", ClipboardList],
+  ["nomination", "Nominations", Award],
+  ["settings", "Settings", Settings, "System"],
+  ["activity", "Activity logs", Activity],
 ];
 const stamp = (s) => (s ? new Date(s).toLocaleString() : "—");
 const profile = (b) => b.name + " / " + b.profileName;
 const count = (rows, status) => rows.filter((p) => p.status === status).length;
 const failed = (rows) => count(rows, "FAILED");
-function Badge({ value }) {
-  return (
-    <span className={"badge " + value}>
-      {value.replaceAll("_", " ").toLowerCase()}
-    </span>
-  );
-}
 function Table({ heads, children }) {
   return (
     <div className="overflow-auto">
@@ -117,8 +130,34 @@ function Port() {
 }
 export default function Workspace({ path }) {
   const [page = "", id] = path;
+  const sub = usePathname().split("/")[3];
   const { data, message, connected } = useStore();
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true),
+    [mini, collapse] = useState(false),
+    [drawer, open] = useState(false);
+  const events = useEvents(data, !page || (page === "monthly" && !id));
+  const event =
+    events?.find((e) => e._id === id) ||
+    events?.find((e) => e._id === localStorage.lastEvent) ||
+    events?.[0];
+  const current = pages.find(([p]) => p === page);
+  const title = id
+    ? page === "monthly"
+      ? "Event workspace"
+      : "Meeting details"
+    : current?.[1] || "Dashboard";
+  const active =
+    page === "monthly" && id && pages.some(([p]) => p === sub)
+      ? sub
+      : sub === "artifacts"
+        ? "responses"
+        : page;
+  const scans = Object.values(data?.scans || {}).some(
+    (s) => s.status === "Checking",
+  );
+  useEffect(() => {
+    if (page === "monthly" && id) localStorage.lastEvent = id;
+  }, [page, id]);
   useEffect(() => {
     if (!connected || page !== "") return;
     const timer = setTimeout(
@@ -128,121 +167,237 @@ export default function Workspace({ path }) {
     return () => clearTimeout(timer);
   }, [connected, page]);
   useEffect(() => {
-    setDark(localStorage.theme === "dark");
+    setDark(localStorage.theme !== "light");
+    collapse(localStorage.mini === "yes");
     return subscribe();
   }, []);
-  const current = pages.find(([p]) => page === p);
-  return (
-    <div className={dark ? "shell dark" : "shell"}>
-      <aside>
-        <div className="brand">
-          <i>
-            <Video />
-          </i>
-          MeetAutomation
+
+  const nav = (
+    <>
+      <div className="brand">
+        <i>
+          <Video />
+        </i>
+        <span>MeetAutomation</span>
+      </div>
+      <nav aria-label="Workspace">
+        {pages.map(([p, name, Icon, group], i) => {
+          const scoped = i > 5 && p !== "settings";
+          if (scoped && !event) return null;
+          const href = scoped ? "/monthly/" + event._id + "/" + p : "/" + p;
+          return (
+            <div key={p}>
+              {group && <small>{group}</small>}
+              <Link
+                href={href}
+                onClick={() => open(false)}
+                aria-current={active === p ? "page" : undefined}
+                title={name}
+                aria-label={p === "accounts" ? "Accounts" : name}
+              >
+                <Icon />
+                <span>{name}</span>
+              </Link>
+            </div>
+          );
+        })}
+      </nav>
+      <div className="bottom">
+        <i>
+          <Layers />
+        </i>
+        <div>
+          Local controller
+          <sub>
+            <em className={connected ? "dot" : "dot muted"} />
+            {connected ? "Online" : "Offline"}
+          </sub>
         </div>
-        <small>Workspace</small>
-        <nav>
-          {pages.map(([p, title, Icon]) => (
-            <Link
-              href={"/" + p}
-              key={p}
-              className={p === page ? "selected" : ""}
-            >
-              <Icon />
-              {title}
-            </Link>
-          ))}
-        </nav>
-        <div className="bottom">
-          <Badge value={connected ? "ONLINE" : "OFFLINE"} /> Local controller
+      </div>
+    </>
+  );
+  return (
+    <div className={"shell " + (dark ? "dark " : "") + (mini ? "mini" : "")}>
+      <aside>{nav}</aside>
+      {drawer && (
+        <Modal title="Navigation" close={() => open(false)}>
+          <div className="drawer">{nav}</div>
+        </Modal>
+      )}
+      <main>
+        <header>
           <button
+            className="desktop bare"
+            aria-label="Toggle sidebar"
+            aria-expanded={!mini}
+            onClick={() => {
+              localStorage.mini = mini ? "no" : "yes";
+              collapse(!mini);
+            }}
+          >
+            <PanelLeft />
+          </button>
+          <button
+            className="mobile bare"
+            aria-label="Open navigation"
+            onClick={() => open(true)}
+          >
+            <Menu />
+          </button>
+          <div className="crumb">
+            <Link href="/">Workspace</Link>
+            <ChevronRight />
+            {id ? (
+              <>
+                <Link aria-label={"Back to " + current?.[1]} href={"/" + page}>
+                  {current?.[1]}
+                </Link>
+                <ChevronRight />
+                {tabs.find((t) => slug(t) === sub) || title}
+              </>
+            ) : (
+              title
+            )}
+          </div>
+          <span className="live ml-auto">
+            <em className={connected ? "dot" : "dot muted"} />
+            {connected ? "Live updates" : "Connecting…"}
+          </span>
+          <button
+            className="bare"
+            title={dark ? "Light theme" : "Dark theme"}
+            aria-label={dark ? "Light theme" : "Dark theme"}
             onClick={() => {
               localStorage.theme = dark ? "light" : "dark";
               setDark(!dark);
             }}
           >
             {dark ? <Sun /> : <Moon />}
-            {dark ? "Light" : "Dark"} theme
           </button>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <div>
-            <small>Local workspace / {id ? "Report" : "Overview"}</small>
-            <h1>{id ? page==="monthly"?"Event workspace":"Meeting details" : current?.[1]}</h1>
-          </div>
-          <div className="row">
-            <span className={connected ? "dot" : "dot muted"} />
-            {connected ? "Live updates" : "Connecting…"}
-          </div>
         </header>
-        {!connected && (
-          <section role="status">
-            Waiting for the local controller. Check MongoDB and server settings.
-            <Port />
-          </section>
-        )}
-        {data &&
-          (page === "" || page === "accounts" || page === "browsers") &&
-          data.browsers.length > 0 && (
-            <section aria-live="polite">
-              <div className="row">
-                <h2 className="grow">Google account checks</h2>
-                <button
-                  disabled={
-                    !connected ||
-                    Object.values(data.scans || {}).some(
-                      (s) => s.status === "Checking",
-                    )
-                  }
-                  onClick={() => run(() => request("/discover", "POST"))}
-                >
-                  Check now
-                </button>
-              </div>
-              {data.browsers.map((b) => {
-                const s = data.scans?.[b._id];
-                return (
-                  <p key={b._id} className="mt-2">
-                    {profile(b)} ·{" "}
-                    {b.connectionStatus === "OFFLINE"
-                      ? "Offline"
-                      : s?.status || "Ready"}
-                    {s?.at && (
-                      <>
-                        {" "}
-                        · {stamp(s.at)} · {s.verified} signed in · {s.added} new
-                        · {s.uncertain} need attention · {s.skipped} skipped
-                      </>
-                    )}
-                  </p>
-                );
-              })}
+        <div className="canvas">
+          <div className="row heading">
+            <h1 className="grow">{title}</h1>
+            {!page && (
+              <>
+                <Link className="btn" href="/monthly?create=1">
+                  <Plus />
+                  Create event
+                </Link>
+                <Link className="btn primary" href="/controller">
+                  <Video />
+                  New meeting
+                </Link>
+              </>
+            )}
+            {id && page === "monthly" && events?.length > 0 && (
+              <select
+                aria-label="Switch event"
+                value={id}
+                onChange={(e) =>
+                  location.assign(
+                    "/monthly/" + e.target.value + "/" + (sub || "overview"),
+                  )
+                }
+              >
+                {events.map((e) => (
+                  <option key={e._id} value={e._id}>
+                    {e.month} · {e.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {page === "controller" && (
+              <Link href="/history">
+                <History />
+                View history
+              </Link>
+            )}
+          </div>
+          {!connected && (
+            <section role="status">
+              <p>
+                Waiting for the local controller. Check MongoDB and server
+                settings.
+              </p>
+              <Port />
             </section>
           )}
-        {data && <Content {...{ page, id, data }} />}
-        {message && (
-          <div className="toast" role="alert">
-            {message}
-          </div>
-        )}
+          {data && !page && <Overview d={data} events={events} />}
+          {data &&
+            ["", "accounts", "browsers"].includes(page) &&
+            data.browsers.length > 0 && (
+              <section className="checks">
+                <div className="row">
+                  <details className="grow">
+                    <summary>Google account checks</summary>
+                    {data.browsers.map((b) => {
+                      const s = data.scans?.[b._id];
+                      return (
+                        <p key={b._id} className="mt-2">
+                          {profile(b)} ·{" "}
+                          {b.connectionStatus === "OFFLINE"
+                            ? "Offline"
+                            : s?.status || "Ready"}
+                          {s?.at && (
+                            <>
+                              {" "}
+                              · {stamp(s.at)} · {s.verified} signed in ·{" "}
+                              {s.added} new · {s.uncertain} need attention ·{" "}
+                              {s.skipped} skipped
+                            </>
+                          )}
+                        </p>
+                      );
+                    })}
+                  </details>
+                  <button
+                    disabled={!connected || scans}
+                    onClick={() => run(() => request("/discover", "POST"))}
+                  >
+                    {scans ? "Checking…" : "Check now"}
+                  </button>
+                </div>
+              </section>
+            )}
+          {data && <Content {...{ page, id, data, events, sub }} />}
+          {message && (
+            <div className="toast" role="alert">
+              {message}
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
 }
-function Content({ page, id, data: d }) {
-  if(page==="monthly")return <Monthly key={id||"events"} id={id} data={d}/>;
+function Content({ page, id, data: d, events, sub }) {
+  if (page === "monthly")
+    return (
+      <Monthly
+        key={id || "events"}
+        id={id}
+        data={d}
+        events={events}
+        initialTab={tabs.find((t) => slug(t) === sub)}
+      />
+    );
   if (id) return <Details d={d} m={d.meetings.find((m) => m._id === id)} />;
   if (page === "accounts") return <Accounts d={d} />;
   if (page === "browsers") return <Browsers d={d} />;
-  if (page === "settings") return <Preferences d={d} />;
+  if (page === "settings")
+    return (
+      <div className="stack">
+        <Preferences d={d} />
+        <SystemOps />
+      </div>
+    );
   if (page === "history") return <Records d={d} />;
-  return <Dashboard d={d} />;
+  return <Dashboard d={d} compact={!page} />;
 }
-function Dashboard({ d }) {
+function Dashboard({ d, compact }) {
   const router = useRouter();
+  const [expand, reveal] = useState(!compact);
   const [browser, setBrowser] = useState(""),
     [ids, setIds] = useState([]);
   const accounts = d.accounts.filter(
@@ -253,31 +408,6 @@ function Dashboard({ d }) {
     .map((a) => a._id);
   return (
     <>
-      <div className="stats">
-        {[
-          [Users, "Total accounts", d.accounts.length],
-          [
-            UserCheck,
-            "Logged in",
-            d.accounts.filter((a) => a.loginStatus === "LOGGED_IN").length,
-          ],
-          [
-            Monitor,
-            "Connected profiles",
-            d.browsers.filter((b) => b.connectionStatus === "ONLINE").length,
-          ],
-        ].map(([Icon, title, v]) => (
-          <section key={title}>
-            <i>
-              <Icon />
-            </i>
-            <div>
-              {title}
-              <strong>{v}</strong>
-            </div>
-          </section>
-        ))}
-      </div>
       <section>
         <h2>
           <Video />
@@ -306,84 +436,91 @@ function Dashboard({ d }) {
               <input
                 type="url"
                 name="url"
+                onFocus={() => reveal(true)}
                 required
                 placeholder="https://meet.google.com/abc-defg-hij"
               />
             </label>
-            <Limits settings={d.settings} />
+            {expand && <Limits settings={d.settings} />}
           </div>
-          <div className="row my-4">
-            <h3 className="grow">
-              Choose accounts · {selected.length} selected
-            </h3>
-            <Filter
-              title="All browser profiles"
-              items={d.browsers}
-              value={browser}
-              set={(v) => {
-                setBrowser(v);
-                setIds([]);
-              }}
-            />
-            <button
-              type="button"
-              onClick={() =>
-                setIds(
-                  selected.length === accounts.length
-                    ? []
-                    : accounts.map((a) => a._id),
-                )
-              }
-            >
-              {selected.length && selected.length === accounts.length
-                ? "Clear selection"
-                : "Select all"}
-            </button>
-          </div>
-          {accounts.map((a) => (
-            <label key={a._id} className="line">
-              <input
-                type="checkbox"
-                checked={ids.includes(a._id)}
-                onChange={(e) =>
-                  setIds(
-                    e.target.checked
-                      ? [...ids, a._id]
-                      : ids.filter((i) => i !== a._id),
-                  )
-                }
-              />
-              <span className="grow">
-                {a.email}
-                <sub>
-                  {profile(d.browsers.find((b) => b._id === a.browserId))}
-                </sub>
-              </span>
-              <Badge value={a.loginStatus} />
-            </label>
-          ))}
-          {!accounts.length && (
-            <div className="empty">
-              <Users />
-              No active accounts here
-              <Link href={d.browsers.length ? "/accounts" : "/browsers"}>
-                {d.browsers.length
-                  ? "Register an account"
-                  : "Connect your first browser"}{" "}
-                <ArrowRight />
-              </Link>
-            </div>
+          {expand && (
+            <>
+              <div className="row my-4">
+                <h3 className="grow">
+                  Choose accounts · {selected.length} selected
+                </h3>
+                <Filter
+                  title="All browser profiles"
+                  items={d.browsers}
+                  value={browser}
+                  set={(v) => {
+                    setBrowser(v);
+                    setIds([]);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIds(
+                      selected.length === accounts.length
+                        ? []
+                        : accounts.map((a) => a._id),
+                    )
+                  }
+                >
+                  {selected.length && selected.length === accounts.length
+                    ? "Clear selection"
+                    : "Select all"}
+                </button>
+              </div>
+              <div className="choices">
+                {accounts.map((a) => (
+                  <label key={a._id} className="line">
+                    <input
+                      type="checkbox"
+                      checked={ids.includes(a._id)}
+                      onChange={(e) =>
+                        setIds(
+                          e.target.checked
+                            ? [...ids, a._id]
+                            : ids.filter((i) => i !== a._id),
+                        )
+                      }
+                    />
+                    <span className="grow">
+                      {a.email}
+                      <sub>
+                        {profile(d.browsers.find((b) => b._id === a.browserId))}
+                      </sub>
+                    </span>
+                    <Badge value={a.loginStatus} />
+                  </label>
+                ))}
+              </div>
+              {!accounts.length && (
+                <div className="empty">
+                  <Users />
+                  No active accounts here
+                  <Link href={d.browsers.length ? "/accounts" : "/browsers"}>
+                    {d.browsers.length
+                      ? "Register an account"
+                      : "Connect your first browser"}{" "}
+                    <ArrowRight />
+                  </Link>
+                </div>
+              )}
+              <div className="row mt-5">
+                <p className="grow">
+                  Verified accounts open Meet in background tabs. Use Show tab,
+                  check the email and join manually.
+                </p>
+                <button className="primary" disabled={!selected.length}>
+                  <Play />
+                  Start workflow
+                </button>
+              </div>
+            </>
           )}
-          <div className="row mt-5">
-            <p className="grow">
-              Verified accounts open Meet in background tabs. Use Show tab,
-              check the email and join manually.
-            </p>
-            <button className="primary" disabled={!selected.length}>
-              <Play />
-              Start workflow
-            </button>
-          </div>
         </form>
       </section>
       {d.meetings
@@ -395,7 +532,7 @@ function Dashboard({ d }) {
             rows={d.rows.filter((p) => p.meetingId === m._id)}
           />
         ))}
-      <Records d={d} recent />
+      {!compact && <Records d={d} recent />}
     </>
   );
 }
@@ -526,30 +663,48 @@ function Browsers({ d }) {
           </ol>
         )}
       </section>
-      <section>
-        <h2>Registered profiles</h2>
-        <Table heads="Browser / profile|Accounts|Mode|Connection|Last connected|Heartbeat">
-          {d.browsers.map((b) => (
-            <tr key={b._id}>
-              <td>{profile(b)}</td>
-              <td>{d.accounts.filter((a) => a.browserId === b._id).length}</td>
-              <td>{b.mode}</td>
-              <td>
-                <Badge value={b.connectionStatus} />
-              </td>
-              <td>{stamp(b.lastConnectedAt)}</td>
-              <td>{stamp(b.lastHeartbeat)}</td>
-            </tr>
-          ))}
-        </Table>
-      </section>
+
+      <div className="cards">
+        {d.browsers.map((b) => (
+          <section key={b._id}>
+            <div className="row">
+              <Logo name={b.name} />
+              <h2 className="grow">{profile(b)}</h2>
+              <Badge value={b.connectionStatus} />
+            </div>
+            <div className="listItem">
+              <span className="grow">
+                {b.mode.toLowerCase().replaceAll("_", " ")}
+              </span>
+              <Link href={"/accounts?browser=" + b._id}>
+                {d.accounts.filter((a) => a.browserId === b._id).length}{" "}
+                accounts <ArrowRight />
+              </Link>
+            </div>
+            <p>Last connected · {stamp(b.lastConnectedAt)}</p>
+            <p>Heartbeat · {stamp(b.lastHeartbeat)}</p>
+          </section>
+        ))}
+      </div>
     </>
   );
 }
 function Accounts({ d }) {
+  const query = useSearchParams();
+  const [term, setTerm] = useState(""),
+    [marked, mark] = useState([]);
   const [edit, set] = useState(null),
-    [b, B] = useState(""),
-    [s, S] = useState("");
+    [b, B] = useState(query.get("browser") || ""),
+    [s, S] = useState(query.get("status") || "");
+  const shown = d.accounts.filter(
+    (a) =>
+      (!b || a.browserId === b) &&
+      (!s || a.loginStatus === s) &&
+      (a.email + " " + a.displayName)
+        .toLowerCase()
+        .includes(term.toLowerCase()),
+  );
+  const selected = shown.filter((a) => marked.includes(a._id));
   function save(a) {
     const { _id, browserId, email, displayName, isActive } = a;
     run(async () => {
@@ -565,6 +720,13 @@ function Accounts({ d }) {
   return (
     <section>
       <div className="row">
+        <input
+          type="search"
+          aria-label="Search accounts"
+          placeholder="Search name or email"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+        />
         <Filter title="All profiles" items={d.browsers} value={b} set={B} />
         <Filter
           title="All statuses"
@@ -597,95 +759,124 @@ function Accounts({ d }) {
       {!d.browsers.length && (
         <Link href="/browsers">Connect a profile first</Link>
       )}
-      {edit && (
-        <form
-          className="row my-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save(edit);
-          }}
+      {selected.length > 0 && (
+        <button
+          className="mt-4"
+          onClick={() =>
+            run(async () => {
+              for (const a of selected)
+                await request("/accounts/" + a._id + "/verify", "POST");
+              mark([]);
+              notify("Verification requested");
+            })
+          }
         >
-          {["displayName", "email"].map((k) => (
-            <label key={k}>
-              {k === "email" ? "Email" : "Display name"}
-              <input
-                required
-                type={k === "email" ? "email" : "text"}
-                value={edit[k]}
-                onChange={(e) => set({ ...edit, [k]: e.target.value })}
-              />
-            </label>
-          ))}
-          <Filter
-            title="Select profile"
-            items={d.browsers}
-            value={edit.browserId}
-            set={(browserId) => set({ ...edit, browserId })}
-          />
-          <button className="primary">Save</button>
-          <button type="button" onClick={() => set(null)}>
-            Cancel
-          </button>
-        </form>
+          Verify selected ({selected.length})
+        </button>
+      )}
+      {edit && (
+        <Modal
+          title={edit._id ? "Edit account" : "Add account"}
+          close={() => set(null)}
+        >
+          <form
+            className="row my-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(edit);
+            }}
+          >
+            {["displayName", "email"].map((k) => (
+              <label key={k}>
+                {k === "email" ? "Email" : "Display name"}
+                <input
+                  required
+                  type={k === "email" ? "email" : "text"}
+                  value={edit[k]}
+                  onChange={(e) => set({ ...edit, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <Filter
+              title="Select profile"
+              items={d.browsers}
+              value={edit.browserId}
+              set={(browserId) => set({ ...edit, browserId })}
+            />
+            <button className="primary">Save</button>
+            <button type="button" onClick={() => set(null)}>
+              Cancel
+            </button>
+          </form>
+        </Modal>
       )}
       <Table heads="Account|Profile|Login / last check|Actions">
-        {d.accounts
-          .filter(
-            (a) => (!b || a.browserId === b) && (!s || a.loginStatus === s),
-          )
-          .map((a) => (
-            <tr key={a._id}>
-              <td>
-                {a.displayName}
-                {!a.isActive && " (disabled)"}
-                <sub>{a.email}</sub>
-              </td>
-              <td>{profile(d.browsers.find((x) => x._id === a.browserId))}</td>
-              <td>
-                <Badge value={a.loginStatus} />
-                <sub>{stamp(a.lastVerifiedAt)}</sub>
-              </td>
-              <td>
-                <div className="row">
-                  <button
-                    onClick={() => action("/accounts/" + a._id + "/login")}
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    onClick={() => action("/accounts/" + a._id + "/verify")}
-                  >
-                    Verify
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (!a.isActive || confirm("Disable account?"))
-                        save({ ...a, isActive: !a.isActive });
-                    }}
-                  >
-                    {a.isActive ? "Disable" : "Enable"}
-                  </button>
-                  <button aria-label="Edit" onClick={() => set(a)}>
-                    <Pencil />
-                  </button>
-                  <button
-                    aria-label="Remove"
-                    onClick={() => {
-                      if (
-                        confirm("Remove " + a.email + "? Reports will remain.")
-                      )
-                        run(async () => {
-                          await request("/accounts/" + a._id, "DELETE");
-                          notify("Account removed");
-                        });
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+        {shown.map((a) => (
+          <tr key={a._id}>
+            <td>
+              <input
+                aria-label={"Select " + a.email}
+                type="checkbox"
+                checked={marked.includes(a._id)}
+                onChange={(e) =>
+                  mark(
+                    e.target.checked
+                      ? [...marked, a._id]
+                      : marked.filter((id) => id !== a._id),
+                  )
+                }
+              />{" "}
+              {a.displayName}{" "}
+              <Badge value={a.isActive ? "ACTIVE" : "INACTIVE"} />
+              <sub>{a.email}</sub>
+            </td>
+            <td>{profile(d.browsers.find((x) => x._id === a.browserId))}</td>
+            <td>
+              <Badge value={a.loginStatus} />
+              <sub>{stamp(a.lastVerifiedAt)}</sub>
+            </td>
+            <td>
+              <div className="row">
+                <button onClick={() => action("/accounts/" + a._id + "/login")}>
+                  Sign in
+                </button>
+                <button
+                  onClick={() => action("/accounts/" + a._id + "/verify")}
+                >
+                  Verify
+                </button>
+                <button
+                  onClick={() => {
+                    if (!a.isActive || confirm("Disable account?"))
+                      save({ ...a, isActive: !a.isActive });
+                  }}
+                >
+                  {a.isActive ? "Disable" : "Enable"}
+                </button>
+                <button
+                  aria-label={"Edit " + a.email}
+                  title="Edit account"
+                  onClick={() => set(a)}
+                >
+                  <Pencil />
+                </button>
+                <button
+                  aria-label={"Remove " + a.email}
+                  title="Remove account"
+                  onClick={() => {
+                    if (confirm("Remove " + a.email + "? Reports will remain."))
+                      run(async () => {
+                        await request("/accounts/" + a._id, "DELETE");
+                        notify("Account removed");
+                      });
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </td>
+          </tr>
+        ))}
       </Table>
     </section>
   );
@@ -741,6 +932,7 @@ function Preferences({ d }) {
   );
 }
 function Records({ d, recent }) {
+  const [status, filter] = useState("");
   const [q, Q] = useState(""),
     [date, D] = useState("");
   return (
@@ -753,7 +945,12 @@ function Records({ d, recent }) {
           </Link>
         ) : (
           <>
-            <Search />
+            <Filter
+              title="All meeting statuses"
+              items={[...new Set(d.meetings.map((m) => m.status))]}
+              value={status}
+              set={filter}
+            />
             <input
               aria-label="Search meetings"
               placeholder="Search meeting code"
@@ -772,6 +969,7 @@ function Records({ d, recent }) {
         {d.meetings
           .filter(
             (m) =>
+              (!status || status === m.status) &&
               m.meetingUrl.includes(q) &&
               (!date ||
                 new Date(m.startedAt).toDateString() ===
@@ -836,7 +1034,12 @@ function Progress({ m, rows }) {
         {stamp(m.startedAt)} · {m.timeout}s limit · {done} of {rows.length}{" "}
         resolved
       </p>
-      <progress className="w-full my-4" value={done} max={rows.length || 1} />
+      <progress
+        aria-label="Resolved accounts"
+        className="w-full my-4"
+        value={done}
+        max={rows.length || 1}
+      />
       <div className="row justify-between">
         <b>{rows.filter((p) => p.joinedAt).length} joined</b>
         <span>{count(rows, "WAITING_FOR_ADMISSION")} pending admission</span>
