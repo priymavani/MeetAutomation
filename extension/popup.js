@@ -5,15 +5,103 @@ async function init() {
   const data = await storage.get(null),
     job = data["tab" + tab.id],
     config = data.config || {};
-  const show = (state) =>
-    (el("state").textContent = [config.name, config.profileName, state]
+  el("version").textContent = "v" + chrome.runtime.getManifest().version;
+  el("dashboard").onclick = () =>
+    chrome.tabs.create({ url: "http://127.0.0.1:3000/" });
+  el("pause").hidden = !config.token || config.paused;
+  const tasks = Object.entries(data)
+    .filter(([k, v]) => /^tab\d+$/.test(k) && v.stage !== "ENDED")
+    .map(([, v]) => v);
+  const gemini = Object.entries(await chrome.storage.session.get(null)).filter(
+    ([key, v]) => key.startsWith("gemini-session:") && v.verified,
+  );
+  const linked = gemini.find(([, v]) => v.id === tab.id)?.[1];
+  for (const [, v] of gemini)
+    if (await chrome.tabs.get(v.id).catch(() => null)) tasks.push(v);
+  el("tabs").textContent = tasks.length;
+  el("accounts").textContent = new Set(
+    tasks.map((t) => t.email).filter(Boolean),
+  ).size;
+  el("address").textContent = "127.0.0.1:" + (config.port || 4100);
+  el("hint").textContent = !config.token
+    ? "Enter your pairing key to connect."
+    : !tasks.length
+      ? "No active tasks."
+      : !job || job.stage === "ENDED"
+        ? "Open a tracked tab to view its task."
+        : "";
+  if (
+    linked &&
+    tab.url?.startsWith("https://gemini.google.com/") &&
+    (!linked.url ||
+      new URL(tab.url).pathname.endsWith(new URL(linked.url).pathname))
+  ) {
+    el("hint").textContent = [
+      linked.eventName,
+      "Response " + linked.responseNumber,
+      linked.email,
+      linked.status.replaceAll("_", " "),
+      linked.captureStatus
+        ? "Capture: " + linked.captureStatus.replaceAll("_", " ")
+        : "",
+    ]
       .filter(Boolean)
-      .join(" · "));
-  show(data.state);
+      .join(" · ");
+    el("dashboard").textContent = "Open response workspace";
+    el("dashboard").onclick = () =>
+      chrome.tabs.create({
+        url:
+          "http://127.0.0.1:3000/monthly/" +
+          linked.ref.eventId +
+          "/responses?session=" +
+          linked.session,
+      });
+    let captureBtn = el("captureResponse");
+    if (!captureBtn) {
+      captureBtn = document.createElement("button");
+      captureBtn.id = "captureResponse";
+      captureBtn.textContent = "Capture Response";
+      el("dashboard").insertAdjacentElement("afterend", captureBtn);
+    }
+    captureBtn.onclick = async () => {
+      captureBtn.disabled = true;
+      captureBtn.textContent = "Capturing…";
+      el("error").textContent = "";
+      const res = await chrome.runtime
+        .sendMessage({ action: "captureActiveGemini", tabId: tab.id })
+        .catch((e) => ({ error: e.message }));
+      if (res?.error) {
+        el("error").textContent = res.error;
+        captureBtn.disabled = false;
+        captureBtn.textContent = "Capture Response";
+      } else {
+        location.reload();
+      }
+    };
+  }
+  const show = (state) => {
+    el("state").className =
+      state === "Connected"
+        ? "online"
+        : /error|unavailable|invalid|duplicate|fail|reject/i.test(state)
+          ? "error"
+          : "";
+    el("state").textContent = state;
+    el("identity").textContent = [config.name, config.profileName]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  // Registration may finish while the popup is awaiting tab and session lookups.
+  let observed = false;
   chrome.storage.onChanged.addListener((changes) => {
-    if (changes.state) show(changes.state.newValue);
+    if (changes.state) {
+      observed = true;
+      show(changes.state.newValue);
+    }
     if (changes["tab" + tab.id]) location.reload();
   });
+  const latest = await storage.get("state");
+  if (!observed) show(latest.state || "Not paired");
   const fields = ["name", "profileName", "port", "token"];
   if (!config.name) {
     const ua = navigator.userAgent;
@@ -27,7 +115,13 @@ async function init() {
     el("profileName").value = "Profile " + crypto.randomUUID().slice(0, 6);
   }
   for (const f of fields) if (config[f]) el(f).value = config[f];
-  el("settings").open = !config.token;
+  if (!config.name)
+    el("identity").textContent =
+      el("name").value + " · " + el("profileName").value;
+  el("save").textContent = config.token
+    ? "Save and reconnect"
+    : "Save and connect";
+  el("settings").open = !config.token || !!config.paused;
   async function save(paused) {
     await storage.set({
       config: {
@@ -41,9 +135,10 @@ async function init() {
   }
   document.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    save(false);
+    save(false).catch((e) => (el("error").textContent = e.message));
   };
-  el("pause").onclick = () => save(true);
+  el("pause").onclick = () =>
+    save(true).catch((e) => (el("error").textContent = e.message));
   if (!job || job.stage === "ENDED") return;
   el("task").hidden = false;
   const check = job.stage === "CHECK",
@@ -72,12 +167,14 @@ async function init() {
         (["login", "wrong"].includes(action) && job.stage === "WAITING");
     btn.onclick = async () => {
       btn.disabled = true;
-      const res = await chrome.runtime.sendMessage({
-        tabId: tab.id,
-        action,
-        email: el("email").value,
-        manual: el("manual").checked,
-      });
+      const res = await chrome.runtime
+        .sendMessage({
+          tabId: tab.id,
+          action,
+          email: el("email").value,
+          manual: el("manual").checked,
+        })
+        .catch((e) => ({ error: e.message }));
       if (res.error) {
         el("error").textContent = res.error;
         btn.disabled = false;
@@ -85,4 +182,4 @@ async function init() {
     };
   }
 }
-init();
+init().catch((e) => (el("error").textContent = e.message));

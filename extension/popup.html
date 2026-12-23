@@ -1,84 +1,83 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" /><title>MeetAutomation</title>
-  <style>
-    body {
-      font: 14px system-ui;
-      width: 308px;
-      padding: 14px;
-      color: #17334b;
-    }
-    input,
-    button,
-    select {
-      box-sizing: border-box;
-      width: 100%;
-      padding: 9px;
-      margin: 5px 0;
-      border: 1px solid #ccd8df;
-      border-radius: 7px;
-    }
-    button {
-      background: #126a65;
-      color: white;
-      cursor: pointer;
-    }
-    p {
-      overflow-wrap: anywhere;
-    }
-    #error {
-      color: #ab3613;
-    }
-  </style>
-  <h2>MeetAutomation</h2>
-  <strong id="state"></strong>
-  <p id="error" role="alert"></p>
-  <section id="task" hidden>
-    <p id="info"></p>
-    <label>Enter the email you see in Google<input id="email" /></label
-    ><label id="manualLabel"
-      ><input style="width: auto" type="checkbox" id="manual" /> I verified I am
-      inside this call even though detection is unavailable</label
-    >
-    <button id="confirm"></button
-    ><button id="waiting">I requested admission</button
-    ><button id="denied">Admission denied</button
-    ><button id="login">Sign-in required</button
-    ><button id="wrong">Wrong account</button
-    ><button id="left">I left the call</button>
-  </section>
-  <details id="settings">
-    <summary>Controller settings</summary>
-    <p>
-      Confirm the browser and optionally rename this profile. Pairing
-      automatically registers signed-in Google accounts in this profile.
-    </p>
-    <form>
-      <label
-        >Browser<select id="name">
-          <option>Chrome</option>
-          <option>Edge</option>
-          <option>Opera</option>
-          <option>Brave</option>
-        </select></label
-      ><label>Profile<input id="profileName" required maxlength="70" /></label
-      ><label
-        >127.0.0.1 port<input
-          id="port"
-          type="number"
-          min="1024"
-          max="65535"
-          required
-          value="4100" /></label
-      ><label
-        >Pairing key<input
-          type="password"
-          id="token"
-          required
-          pattern="[a-f0-9]{64}" /></label
-      ><button>Save and connect</button>
-    </form>
-    <button id="pause">Disconnect</button>
-  </details>
-  <script src="popup.js"></script>
+  <link rel="stylesheet" href="popup.css" />
+  <body>
+    <header>
+      <i
+        ><svg viewBox="0 0 24 24">
+          <rect x="2" y="5" width="14" height="14" rx="3" />
+          <path d="M16 10l6-4v12l-6-4" /></svg
+      ></i>
+      <div>
+        <h2>MeetAutomation</h2>
+        <span>Browser companion</span>
+      </div>
+      <small id="version"></small>
+    </header>
+    <section>
+      <div class="line">
+        <span class="caption">Controller</span
+        ><strong id="state" role="status">Connecting…</strong>
+      </div>
+      <div id="address"></div>
+      <div id="identity"></div>
+      <div id="summary">
+        <span>Tracked tabs <b id="tabs">0</b></span
+        ><span>Task accounts <b id="accounts">0</b></span>
+      </div>
+      <div id="hint"></div>
+    </section>
+    <button id="dashboard">
+      Open dashboard
+      <svg viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12" /></svg>
+    </button>
+    <p id="error" role="alert"></p>
+    <section id="task" hidden>
+      <span class="caption">Current tab</span>
+      <p id="info"></p>
+      <label>Enter the email you see in Google<input id="email" /></label
+      ><label id="manualLabel"
+        ><input style="width: auto" type="checkbox" id="manual" /> I verified I
+        am inside this call even though detection is unavailable</label
+      >
+      <button id="confirm"></button
+      ><button id="waiting">I requested admission</button
+      ><button id="denied">Admission denied</button
+      ><button id="login">Sign-in required</button
+      ><button id="wrong">Wrong account</button
+      ><button id="left">I left the call</button>
+    </section>
+    <details id="settings">
+      <summary>Controller settings</summary>
+
+      <form>
+        <label
+          >Browser<select id="name">
+            <option>Chrome</option>
+            <option>Edge</option>
+            <option>Opera</option>
+            <option>Brave</option>
+          </select></label
+        ><label>Profile<input id="profileName" required maxlength="70" /></label
+        ><label
+          >Local port<input
+            id="port"
+            type="number"
+            min="1024"
+            max="65535"
+            required
+            value="4100" /></label
+        ><label
+          >Pairing key<input
+            type="password"
+            id="token"
+            required
+            pattern="[a-f0-9]{64}" /></label
+        ><button id="save">Save and connect</button>
+      </form>
+      <button id="pause">Disconnect</button>
+    </details>
+    <script src="popup.js"></script>
+  </body>
 </html>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MeetAutomation",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "permissions": [
     "storage",
     "alarms",
@@ -11,6 +11,7 @@
     "http://127.0.0.1/*",
     "https://myaccount.google.com/*",
     "https://gemini.google.com/*",
+    "https://docs.google.com/forms/*",
     "https://meet.google.com/*"
   ],
   "action": {
