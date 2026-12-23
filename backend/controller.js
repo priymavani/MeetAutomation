@@ -1,5 +1,12 @@
+import {recoverBest} from "./monthly/best.js";
+import { getSystemHealth, auditStorage, auditDatabaseIntegrity } from "./monthly/ops.js";
+import { createBackupArchive } from "./monthly/backup.js";
+import { logEvent, exportDiagnostics } from "./monthly/logger.js";
+import {restoreSessions,observe,disconnected} from "./monthly/sessions.js"
 import express from "express";
 import {monthlyRouter} from "./monthly/router.js";
+import {recoverVerification} from "./monthly/verification.js";
+import {recoverForms} from "./monthly/form-routes.js";
 import { closeSelected } from "./close.js";
 import { fileURLToPath } from "node:url";
 import { discovery } from "./discovery.js";
@@ -69,6 +76,10 @@ export async function controller(
     return p;
   }
   await Promise.all([B, A, M, P, S].map((model) => model.init()));
+  await restoreSessions()
+  await recoverVerification()
+  await recoverForms()
+  await recoverBest()
   await B.updateMany({}, { connectionStatus: "OFFLINE" });
   await A.updateMany({}, { loginStatus: "BROWSER_OFFLINE" });
   await P.updateMany(
@@ -369,7 +380,67 @@ export async function controller(
       next();
     },
   );
-  app.use("/monthly",monthlyRouter(changed,getClient));
+  const monthly = monthlyRouter(changed, getClient);
+  app.use("/monthly", monthly);
+  app.get("/system/health", async (_r, res, next) => {
+    try {
+      res.json(await getSystemHealth(clients));
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get("/system/storage", async (_r, res, next) => {
+    try {
+      res.json(await auditStorage());
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get("/system/integrity", async (_r, res, next) => {
+    try {
+      res.json(await auditDatabaseIntegrity());
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get("/system/diagnostics", async (_r, res, next) => {
+    try {
+      const health = await getSystemHealth(clients);
+      res
+        .set("X-Content-Type-Options", "nosniff")
+        .attachment("meetautomation-diagnostics.json")
+        .type("application/json; charset=utf-8")
+        .send(JSON.stringify(exportDiagnostics({ health }), null, 2));
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.post("/system/backup", async (_r, res, next) => {
+    try {
+      const { buffer, manifest } = await createBackupArchive();
+      logEvent({
+        module: "backup",
+        severity: "info",
+        code: "FULL_BACKUP_CREATED",
+        message: "Created full application backup archive",
+        context: { fileCount: manifest.fileCount },
+      });
+      res
+        .set("X-Content-Type-Options", "nosniff")
+        .attachment("meetautomation-full-backup.zip")
+        .type("application/zip")
+        .send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+  logEvent({
+    module: "controller",
+    severity: "info",
+    code: "STARTUP",
+    message: "Controller initialized",
+    context: { port },
+  });
   app.use(express.json({limit:"32kb"}));
   function api(method, path, fn) {
     app[method](path, async (r, res) => {
@@ -745,6 +816,26 @@ export async function controller(
       await sync.start(b.id);
       changed();
     });
+    c.on("geminiObserved",(m,ack)=>queue(async()=>{
+ const ok=!!b&&getClient(b.id)===c&&await observe(b,m).catch(()=>false)
+ if(ok)changed()
+ if(typeof ack==="function")ack(ok)
+ }))
+    c.on("geminiCaptureRequest", (ref, ack) => {
+      if (!b || getClient(b.id) !== c) {
+        if (typeof ack === "function") ack({ error: "Profile not connected." });
+        return;
+      }
+      monthly
+        .captureFromExtension(b, ref)
+        .then((res) => typeof ack === "function" && ack(res))
+        .catch((err) => {
+          if (typeof ack === "function")
+            ack({
+              error: err?.public ? err.message : "Capture failed.",
+            });
+        });
+    });
     c.on("heartbeat", () =>
       queue(async () => {
         if (b && getClient(b.id) === c) {
@@ -758,6 +849,7 @@ export async function controller(
         if (!b || getClient(b.id) !== c) return;
         clients.delete(b.id);
         sync.disconnect(b.id);
+ await disconnected(b.id)
         await B.updateOne({ _id: b.id }, { connectionStatus: "OFFLINE" });
         await A.updateMany(
           { browserId: b.id },
