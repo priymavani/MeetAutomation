@@ -17,6 +17,7 @@ export default [
         meetEvidence: "readonly",
         acknowledgeClose: "readonly",
         closeAssignedTabs: "readonly",
+        GEMINI_ADAPTER: "readonly",
       },
     },
     rules: {
