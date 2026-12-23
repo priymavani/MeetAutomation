@@ -1,4 +1,4 @@
-importScripts("socket.js", "discovery.js", "close.js", "observe.js", "gemini.js");
+importScripts("socket.js", "discovery.js", "close.js", "observe.js", "gemini-adapter.js", "gemini.js","forms.js");
 const storage = chrome.storage.local;
 storage.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 let socket, timer;
@@ -18,12 +18,17 @@ async function connect() {
   if (version !== connectionVersion) return;
   const { port, ...auth } = config;
   const s = (socket = io("http://127.0.0.1:" + port, {
-    auth: { ...auth, discovery: true, recheck: true, geminiWorkspace:true },
+    auth: { ...auth, discovery: true, recheck: true, geminiWorkspace: true, geminiSessions: true, geminiCapture: true, forms:true },
     transports: ["websocket"],
     reconnectionDelay: 1500,
     reconnectionDelayMax: 30000,
     forceNew: true,
   }));
+  s.on("formWorkspace",async(job,reply)=>{
+    if(s!==socket||job?.ref?.instanceId!==config.instanceId||typeof reply!=="function")return;
+    try{reply({...await globalThis.formWorkspace(job,()=>s===socket&&s.connected),ref:job.ref})}
+    catch{reply({ref:job.ref,error:"Could not inspect the form. Check access and reload the extension."})}
+  });
   s.on("discover", async (known, reply) => {
     if (!Array.isArray(known) || typeof reply !== "function") return;
     const result = await discoverAccounts(known);
@@ -31,9 +36,10 @@ async function connect() {
   });
   s.on("registered", () => {
     status("Connected");
+ globalThis.observeGemini(s);
     clearInterval(timer);
     timer = setInterval(() => {
-      if (s.connected) s.emit("heartbeat");
+      if (s.connected) {s.emit("heartbeat");globalThis.observeGemini(s)}
     }, 20000);
   });
   s.on("connect_error", (e) =>
@@ -45,10 +51,16 @@ async function connect() {
     if (reason !== "io server disconnect") status("Reconnecting");
   });
   s.on("problem", status);
+  s.on("geminiCancelled",async ref=>{
+ if(s!==socket||ref.browserInstanceId!==config.instanceId)return
+ const key="gemini-session:"+ref.session,row=(await chrome.storage.session.get(key))[key]
+ if(row&&Object.entries(ref).every(([k,v])=>row.ref[k]===v))await chrome.storage.session.remove(key)
+ })
   s.on("geminiWorkspace", async (job, reply) => {
     if(typeof reply!=="function")return;
-    try { reply(await globalThis.geminiWorkspace(job)); }
-    catch { reply({error:"Gemini tab unavailable. Reopen it or import a shared chat."}); }
+    if(job.ref?.browserInstanceId!==config.instanceId||job.ref.session!==job.session||job.ref.action!==job.action)return reply({error:"Wrong profile or session."})
+ try { reply({...await globalThis.geminiWorkspace(job),ref:job.ref}); }
+    catch { reply({ref:job.ref,error:"Gemini tab unavailable. Reopen it or import a shared chat."}); }
   });
   s.on("closeTabs", async (jobs, reply) => {
     if (
@@ -322,6 +334,32 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     return true;
   }
   if (s.url !== chrome.runtime.getURL("popup.html")) return;
+  if (m?.action === "captureActiveGemini") {
+    (async () => {
+      if (!socket?.connected) throw Error("Controller offline. Reconnect first.");
+      const data = await chrome.storage.session.get(null);
+      const entry = Object.entries(data).find(
+        ([k, v]) => k.startsWith("gemini-session:") && v.verified && v.id === m.tabId,
+      );
+      if (!entry) throw Error("This tab is not associated with a response.");
+      const row = entry[1];
+      const ok = await socket.timeout(45000).emitWithAck("geminiCaptureRequest", {
+        eventId: row.ref.eventId,
+        session: row.session,
+        entryId: row.ref.entryId,
+        accountId: row.ref.accountId,
+        requestId: row.ref.requestId,
+      });
+      if (!ok?.ok) throw Error(ok?.error || "Capture failed.");
+      await chrome.storage.session.set({
+        [entry[0]]: { ...row, captureStatus: ok.status },
+      });
+      return ok;
+    })()
+      .then((res) => reply(res))
+      .catch((e) => reply({ error: e.message }));
+    return true;
+  }
   const promise = m === "connect" ? connect() : act(m);
   promise
     .then(() => reply({ ok: true }))
@@ -353,3 +391,6 @@ chrome.alarms.onAlarm.addListener(async () => {
 });
 chrome.alarms.create("recover", { periodInMinutes: 1 });
 connect();
+chrome.tabs.onUpdated.addListener((id,change)=>{
+ if(change.url||change.status==="complete")setTimeout(()=>globalThis.observeGemini(socket,id),750)
+})
