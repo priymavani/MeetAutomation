@@ -47,6 +47,7 @@ export const fieldTypes = [
   "date",
   "number",
   "section",
+  "time",
 ];
 export const sources = [
   "PARTICIPANT_PROFILE",
@@ -54,18 +55,121 @@ export const sources = [
   "EVENT_CONFIGURATION",
   "PARTICIPANT_ENTRY",
   "GENERATED_ARTIFACT",
+  "CREATIVE_ARTIFACT",
   "PARTICIPANT_CONFIRMED_FEEDBACK",
   "ACTUAL_EVENT_EVIDENCE",
   "ADMINISTRATOR_INPUT",
   "MANUAL_REVIEW",
 ];
+const stable = z
+  .string()
+  .regex(/^[A-Za-z][\w-]{0,63}$/)
+  .refine((k) => !(k in Object.prototype));
+const score = z.number().min(0).max(1);
+const review = z.enum(["PENDING", "REVIEW_REQUIRED", "APPROVED"]);
+const list = z.array(line).max(120);
+export const types = [
+  "TEXT",
+  "PROMPT",
+  "PROMPT_LIST",
+  "CHAT_LINK",
+  "DOCUMENT",
+  "DOCUMENT_LINK",
+  "IMAGE",
+  "IMAGE_GENERATION_LINK",
+  "AUDIO",
+  "AUDIO_GENERATION_LINK",
+  "VIDEO",
+  "VIDEO_GENERATION_LINK",
+  "PRESENTATION",
+  "PRESENTATION_SCRIPT",
+  "PDF",
+  "FILE",
+  "PARTICIPANT_REFLECTION",
+  "OTHER",
+];
+const limit = z.int().nonnegative();
+export const validation = z
+  .strictObject({
+    minLength: limit.optional(),
+    maxLength: limit.optional(),
+    minItems: limit.optional(),
+    minWords: limit.optional(),
+    maxWords: limit.optional(),
+    minWidth: limit.optional(),
+    maxWidth: limit.optional(),
+    minHeight: limit.optional(),
+    maxHeight: limit.optional(),
+    sections: list.optional(),
+    maxItems: limit.optional(),
+    mimeTypes: z
+      .array(z.string().regex(/^[\w.+-]+\/[\w.+*-]+$/))
+      .max(50)
+      .optional(),
+    minDuration: z.number().nonnegative().optional(),
+    maxDuration: z.number().nonnegative().optional(),
+    domain: z
+      .string()
+      .max(253)
+      .regex(/^[\w-]+(?:\.[\w-]+)+$/)
+      .optional(),
+    fileUpload: z.boolean().optional(),
+    shareableLink: z.boolean().optional(),
+    formatting: list.optional(),
+    notes: list.optional(),
+    maxBytes: limit.optional(),
+  })
+  .refine(
+    (v) =>
+      ["Length", "Items", "Duration", "Words", "Width", "Height"].every(
+        (k) => !(v["min" + k] > v["max" + k]),
+      ),
+    "Reversed validation limits",
+  );
+const ref = z.strictObject({ document: line, page: z.int().positive() });
+export const artifactRequirement = z.strictObject({
+  id: stable,
+  title: line.max(200),
+  description: prose.min(1),
+  type: z.enum(types),
+  required: z.boolean(),
+  tool: z.string().max(200),
+  fields: z.array(stable).max(540).default([]),
+  ...ref.shape,
+  validation,
+  capture: line,
+  ownership: line,
+  review: review.default("PENDING"),
+});
+export const modernTypes = [
+  "SHORT_TEXT",
+  "PARAGRAPH",
+  "EMAIL",
+  "PHONE",
+  "URL",
+  "DROPDOWN",
+  "RADIO",
+  "CHECKBOX",
+  "RATING",
+  "LINEAR_SCALE",
+  "MULTIPLE_CHOICE_GRID",
+  "FILE_UPLOAD",
+  "DATE",
+  "NUMBER",
+  "SECTION",
+  "TIME",
+  "CHECKBOX_GRID",
+];
 export const field = z.strictObject({
-  id: z
-    .string()
-    .regex(/^[A-Za-z][\w-]{0,63}$/)
-    .refine((k) => !(k in Object.prototype)),
-  question: line,
-  type: z.enum(fieldTypes),
+  id: stable,
+  description: prose.default(""),
+  section: prose.default(""),
+  artifactId: stable.nullish(),
+  fieldType: z.enum(modernTypes).optional(),
+  validation: validation.default({}),
+  uncertain: z.boolean().default(false),
+  question: prose.min(1),
+  type: z.enum([...fieldTypes, ...modernTypes]),
   required: z.boolean(),
   options: z.array(line).max(150).default([]),
   source: z.enum(sources),
@@ -75,14 +179,15 @@ export const field = z.strictObject({
   page: z.int().positive(),
   confidence: z.number().min(0).max(1),
   rules: z
-    .object({
+    .strictObject({
+      columns: list.optional(),
       min: z.number().optional(),
       max: z.number().optional(),
       rows: z.array(line).optional(),
       when: z.object({ field: line, equals: line }).optional(),
     })
     .default({}),
-  review: z.enum(["PENDING", "APPROVED"]).default("PENDING"),
+  review: review.default("PENDING"),
 });
 export const fields = z
   .array(field)
@@ -91,8 +196,30 @@ export const fields = z
     (a) => new Set(a.map((f) => f.id)).size === a.length,
     "Duplicate field IDs",
   );
-const list = z.array(line).max(120);
+
 export const requirements = z.strictObject({
+  description: prose.default(""),
+  activities: list.default([]),
+  formatting: list.default([]),
+  duration: list.default([]),
+  submission: list.default([]),
+  missing: list.default([]),
+  confidence: score.default(0),
+  references: z
+    .array(ref.extend({ topic: line }))
+    .max(500)
+    .default([]),
+  issues: z
+    .array(
+      z.strictObject({
+        message: line,
+        sources: z.array(ref).max(50),
+        decision: prose.default(""),
+      }),
+    )
+    .max(150)
+    .default([]),
+  artifacts: z.array(artifactRequirement).max(120).default([]),
   theme: line,
   objective: prose,
   tools: list,
