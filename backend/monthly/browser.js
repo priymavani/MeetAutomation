@@ -3,6 +3,7 @@ import * as db from "./models.js";
 import { textDeliverable } from "./chat.js";
 import { link } from "./domain.js";
 import { problem } from "./files.js";
+import { classifyLink } from "./links.js";
 
 export const shareUrl = link.regex(
   /^https:\/\/(?:share\.gemini\.google\/|gemini\.google\.com\/share\/)[\w-]+\/?(?:\?[^#]*)?$/,
@@ -102,25 +103,26 @@ export function parseBrowserChat(titles, input, source = "") {
   const record = (title, url) => {
     if (url && titles.includes(title)) values.set(title, { url });
   };
+  const classified = [...links].map((u) => classifyLink(u)).filter(Boolean);
   record("Gemini planning conversation link", source);
-  const docs = [...links].filter((u) =>
-    /^https:\/\/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[\w-]+/.test(u),
-  );
+  const docs = classified
+    .filter((c) => c.category === "GOOGLE_DOC")
+    .map((c) => c.url);
   if (docs.length === 1) record("Google Document link", docs[0]);
   const images = turns.filter((t) => t.image),
     music = turns.filter((t) => t.music);
   if (images.length) record("Actual Nano Banana session link", source);
   // Only user turns between two generated images count as observed image refinements.
-  const edits = turns
-    .filter(
-      (t, i) =>
-        t.image &&
-        i > 0 &&
-        turns[i - 1].role === "user" &&
-        i > 1 &&
-        turns[i - 2].image,
-    )
-    .map((t) => turns[turns.indexOf(t) - 1].content);
+  const edits = [];
+  for (let i = 2; i < turns.length; i++) {
+    if (
+      turns[i].image &&
+      turns[i - 1].role === "user" &&
+      turns[i - 2].image
+    ) {
+      edits.push(turns[i - 1].content);
+    }
+  }
   if (edits.length && titles.includes("Actual follow-up prompts"))
     values.set("Actual follow-up prompts", { text: edits.join("\n") });
   for (const t of turns) {
