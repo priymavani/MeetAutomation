@@ -150,6 +150,7 @@ export async function syncFeedback(event, entry) {
   });
   if (!member) return;
   const previous = await db.Response.findOne(filter);
+  if(previous?.draftVersion||event.requirements?.artifacts?.length)return;
   if (
     previous &&
     (!["DRAFT", "MISSING_INFORMATION", "READY_FOR_REVIEW"].includes(
