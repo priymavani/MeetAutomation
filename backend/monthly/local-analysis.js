@@ -1,3 +1,4 @@
+import { classify, digest } from "./analysis.js";
 import { field } from "./domain.js";
 export function localAnalysis(event, docs) {
   const forms = { pre: [], feedback: [], nomination: [] };
@@ -23,11 +24,13 @@ export function localAnalysis(event, docs) {
               : "PARTICIPANT_CONFIRMED_FEEDBACK";
         target.push(
           field.parse({
-            id: "q" + (target.length + 1),
+            id:
+              "q" + digest([doc.id, page.page, target.length, q]).slice(0, 16),
+            uncertain: true,
             question: q,
             type: url ? "url" : email ? "email" : phone ? "phone" : "text",
             required: /[*✱]\s*$/.test(q),
-            source,
+            source: classify(q, source),
             mapping: email ? "email" : phone ? "phone" : name ? "name" : "",
             document: doc.id,
             page: page.page,
@@ -41,14 +44,23 @@ export function localAnalysis(event, docs) {
   return {
     requirements: {
       theme: event.name,
-      objective: event.instructions || event.description,
+      description: event.description || "",
+      references: docs
+        .filter((d) => d.pages.length)
+        .map((d) => ({
+          document: d.id,
+          page: d.pages[0].page,
+          topic: d.role + " · manual review",
+        })),
+      objective: event.instructions || event.description || "",
       tools: [],
       deliverables: [],
       restrictions: [],
       criteria: [],
       participation: [],
       nomination: [],
-      conflicts: [
+      conflicts: [],
+      missing: [
         ...doubts,
         "Review question wording, choices, required flags, field sources and deliverables against the originals.",
       ],
