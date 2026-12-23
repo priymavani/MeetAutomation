@@ -1,5 +1,5 @@
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-import { resolve, basename } from "node:path";
+import { resolve, basename, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
 import { parse } from "csv-parse/sync";
@@ -49,10 +49,99 @@ export async function saveFile(eventId, bytes, name, doc = false) {
   return {
     hash,
     mime: type.mime,
+    originalName: basename(String(name || "upload")).slice(-255),
     name: basename(name || "upload")
       .replace(/[^\w. -]/g, "_")
       .slice(-120),
     size: bytes.length,
+  };
+}
+export const storageCategories = [
+  "images",
+  "audio",
+  "video",
+  "documents",
+  "files",
+];
+export function categoryForMime(mime = "") {
+  if (mime.startsWith("image/")) return "images";
+  if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("video/")) return "video";
+  if (mime === "application/pdf") return "documents";
+  return "files";
+}
+export async function imageDimensions(bytes) {
+  try {
+    const { loadImage } = await import("@napi-rs/canvas");
+    const im = await loadImage(bytes);
+    return { width: im.width, height: im.height };
+  } catch {
+    return null;
+  }
+}
+export async function saveResponseFile(
+  eventId,
+  responseId,
+  category,
+  bytes,
+  name,
+) {
+  id.parse(String(eventId));
+  id.parse(String(responseId));
+  if (
+    !Buffer.isBuffer(bytes) ||
+    !bytes.length ||
+    bytes.length > 24 * 1024 * 1024
+  )
+    problem("File exceeds the 24 MB limit or is empty.");
+  const type = await fileTypeFromBuffer(bytes);
+  if (!allowed.includes(type?.mime)) problem("Unsupported file contents.");
+  const resolvedCategory = storageCategories.includes(category)
+    ? category
+    : categoryForMime(type.mime);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const root = resolve(process.env.MONTHLY_STORAGE || ".local-monthly");
+  const rel = [
+    "events",
+    String(eventId),
+    "responses",
+    String(responseId),
+    resolvedCategory,
+    hash,
+  ].join("/");
+  const target = resolve(root, rel);
+  if (!target.startsWith(root + sep)) problem("Invalid storage path.");
+  const dir = resolve(
+    root,
+    "events",
+    String(eventId),
+    "responses",
+    String(responseId),
+    resolvedCategory,
+  );
+  await mkdir(dir, { recursive: true });
+  let duplicate = false;
+  try {
+    await writeFile(target, bytes, { flag: "wx" });
+  } catch (e) {
+    if (e.code === "EEXIST") duplicate = true;
+    else throw e;
+  }
+  const dims = type.mime.startsWith("image/")
+    ? await imageDimensions(bytes)
+    : null;
+  return {
+    hash,
+    mime: type.mime,
+    originalName: basename(String(name || "upload")).slice(-255),
+    name: basename(name || "upload")
+      .replace(/[^\w. -]/g, "_")
+      .slice(-120),
+    size: bytes.length,
+    category: resolvedCategory,
+    storagePath: rel,
+    duplicate,
+    ...(dims || {}),
   };
 }
 export function bytesFor(eventId, file) {
@@ -60,13 +149,21 @@ export function bytesFor(eventId, file) {
   z.string()
     .regex(/^[a-f0-9]{64}$/)
     .parse(file.hash);
-  return readFile(
-    resolve(
-      process.env.MONTHLY_STORAGE || ".local-monthly",
-      String(eventId),
-      file.hash,
-    ),
-  );
+  const root = resolve(process.env.MONTHLY_STORAGE || ".local-monthly");
+  if (file.storagePath) {
+    const pattern = new RegExp(
+      "^events/" +
+        String(eventId) +
+        "/responses/[a-f0-9]{24}/(images|audio|video|documents|files)/" +
+        file.hash +
+        "$",
+    );
+    if (!pattern.test(file.storagePath)) problem("Invalid file storage path.");
+    const full = resolve(root, file.storagePath);
+    if (!full.startsWith(root + sep)) problem("Invalid storage path.");
+    return readFile(full);
+  }
+  return readFile(resolve(root, String(eventId), file.hash));
 }
 let ocrChain = Promise.resolve();
 async function recognize(bytes) {
@@ -81,7 +178,7 @@ async function recognize(bytes) {
     try {
       const { data } = await worker.recognize(bytes);
       return {
-        text: data.text.slice(0, 30000),
+        text: data.text,
         confidence: data.confidence / 100,
         method: "ocr",
       };
@@ -92,13 +189,48 @@ async function recognize(bytes) {
   ocrChain = task.catch(() => {});
   return task;
 }
+function normalize(p) {
+  const warnings = [];
+  if (p.text.length > 30000)
+    warnings.push("Page truncated after 30,000 characters");
+  if (!p.text.trim() || p.confidence < 0.8)
+    warnings.push("Low recognition confidence");
+  if (p.method !== "text")
+    warnings.push(
+      "Check OCR, choices and required markers against the original",
+    );
+  return {
+    ...p,
+    warnings,
+    text: p.text
+      .normalize("NFC")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[^\S\n]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+      .slice(0, 30000),
+  };
+}
 export async function extract(bytes, mime) {
-  if (mime !== "application/pdf")
-    return [{ page: 1, ...(await recognize(bytes)) }];
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  if (mime !== "application/pdf") {
+    const { loadImage, createCanvas } = await import("@napi-rs/canvas");
+    const im = await loadImage(bytes);
+    if (im.width * im.height > 20000000)
+      problem("Reduce image to 20 megapixels.");
+    const canvas = createCanvas(im.width, im.height);
+    canvas.getContext("2d").drawImage(im, 0, 0);
+    return [
+      normalize({
+        page: 1,
+        ...(await recognize(canvas.toBuffer("image/png"))),
+      }),
+    ];
+  }
+  const { getDocument, OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({
     data: new Uint8Array(bytes),
     isEvalSupported: false,
+    maxImageSize: 20000000,
     useSystemFonts: true,
   });
   const doc = await task.promise;
@@ -112,7 +244,15 @@ export async function extract(bytes, mime) {
         .map((i) => (i.str || "") + (i.hasEOL ? "\n" : " "))
         .join("")
         .trim();
-      if (text.length >= 40)
+      const ops = await page.getOperatorList();
+      const image = ops.fnArray.some((op) =>
+        [
+          OPS.paintImageXObject,
+          OPS.paintInlineImageXObject,
+          OPS.paintImageMaskXObject,
+        ].includes(op),
+      );
+      if (text.length >= 40 && !image)
         pages.push({
           page: n,
           text: text.slice(0, 30000),
@@ -138,14 +278,20 @@ export async function extract(bytes, mime) {
           canvasContext: canvas.getContext("2d"),
           viewport,
         }).promise;
+        const ocr = await recognize(canvas.toBuffer("image/png"));
+        const extra = ocr.text
+          .split("\n")
+          .filter((x) => x.trim() && !text.includes(x.trim()))
+          .join("\n");
         pages.push({
           page: n,
-          ...(await recognize(canvas.toBuffer("image/png"))),
+          ...ocr,
+          ...(text ? { method: "text+ocr", text: text + "\n" + extra } : {}),
         });
       }
       page.cleanup();
     }
-    return pages;
+    return pages.map(normalize);
   } finally {
     await task.destroy();
   }
