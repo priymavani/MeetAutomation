@@ -1,0 +1,60 @@
+{
+  "theme": "Campus Climate Hackathon",
+  "objective": "Design a practical campus sustainability prototype with a pitch deck, demo video, and technical brief.",
+  "tools": ["Gemini Chat", "Google Slides", "Veo", "Google Docs"],
+  "artifacts": [
+    {
+      "title": "Problem statement",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": { "minLength": 20, "maxLength": 1500 }
+    },
+    {
+      "title": "Technical solution brief",
+      "type": "PDF",
+      "tool": "Google Docs",
+      "validation": { "fileUpload": true, "mimeTypes": ["application/pdf"] }
+    },
+    {
+      "title": "Team pitch deck",
+      "type": "PRESENTATION",
+      "tool": "Google Slides",
+      "validation": { "fileUpload": true }
+    },
+    {
+      "title": "Prototype demo video",
+      "type": "VIDEO",
+      "tool": "Veo",
+      "validation": { "minDuration": 20, "maxDuration": 90 }
+    },
+    {
+      "title": "Architecture doc link",
+      "type": "DOCUMENT_LINK",
+      "tool": "Google Docs",
+      "validation": { "shareableLink": true }
+    },
+    {
+      "title": "Iteration prompt log",
+      "type": "PROMPT_LIST",
+      "tool": "Gemini Chat",
+      "validation": { "minItems": 1 }
+    },
+    {
+      "title": "Team reflection",
+      "type": "PARTICIPANT_REFLECTION",
+      "tool": "Participant",
+      "validation": {}
+    }
+  ],
+  "feedback": [
+    "Rate prototype feasibility (1-5)",
+    "Which sustainability domains did your project address?"
+  ],
+  "duration": ["20–90 seconds for prototype demo video"],
+  "criteria": [
+    "Real-world impact",
+    "Technical feasibility",
+    "Clarity of presentation"
+  ],
+  "participation": ["Teams of up to three registered students"]
+}

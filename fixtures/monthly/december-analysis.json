@@ -1,0 +1,169 @@
+{
+  "theme": "My 2027: Make It Happen Night",
+  "artifacts": [
+    {
+      "title": "2027 focus area",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "Detailed 2027 plan",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "Vision board title",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "Vision board style",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "Colour palette",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "One-line motto",
+      "type": "TEXT",
+      "tool": "Gemini Chat",
+      "validation": {}
+    },
+    {
+      "title": "Vision board image",
+      "type": "IMAGE",
+      "tool": "Nano Banana",
+      "validation": {
+        "fileUpload": true,
+        "mimeTypes": [
+          "image/png",
+          "image/jpeg"
+        ]
+      }
+    },
+    {
+      "title": "Nano Banana generation prompt",
+      "type": "PROMPT",
+      "tool": "Nano Banana",
+      "validation": {}
+    },
+    {
+      "title": "Actual Nano Banana session link",
+      "type": "IMAGE_GENERATION_LINK",
+      "tool": "Nano Banana",
+      "validation": {
+        "shareableLink": true
+      }
+    },
+    {
+      "title": "Actual follow-up prompts",
+      "type": "PROMPT_LIST",
+      "tool": "Nano Banana",
+      "validation": {}
+    },
+    {
+      "title": "Motivational track title",
+      "type": "TEXT",
+      "tool": "Lyria",
+      "validation": {}
+    },
+    {
+      "title": "Musical genre",
+      "type": "TEXT",
+      "tool": "Lyria",
+      "validation": {}
+    },
+    {
+      "title": "Three-to-six-word hook",
+      "type": "TEXT",
+      "tool": "Lyria",
+      "validation": {
+        "notes": [
+          "3 to 6 words"
+        ]
+      }
+    },
+    {
+      "title": "Original short lyrics",
+      "type": "TEXT",
+      "tool": "Lyria",
+      "validation": {}
+    },
+    {
+      "title": "Lyria generation prompt",
+      "type": "PROMPT",
+      "tool": "Lyria",
+      "validation": {}
+    },
+    {
+      "title": "Original motivational track",
+      "type": "AUDIO",
+      "tool": "Lyria",
+      "validation": {
+        "minDuration": 15,
+        "maxDuration": 30
+      }
+    },
+    {
+      "title": "Shareable Lyria track link",
+      "type": "AUDIO_GENERATION_LINK",
+      "tool": "Lyria",
+      "validation": {
+        "shareableLink": true
+      }
+    },
+    {
+      "title": "Google Document link",
+      "type": "DOCUMENT_LINK",
+      "tool": "Google Docs",
+      "validation": {
+        "domain": "docs.google.com",
+        "formatting": [
+          "Google Sans 12 pt"
+        ]
+      }
+    },
+    {
+      "title": "Gemini planning conversation link",
+      "type": "CHAT_LINK",
+      "tool": "Gemini Chat",
+      "validation": {
+        "shareableLink": true
+      }
+    },
+    {
+      "title": "60-second presentation script",
+      "type": "PRESENTATION_SCRIPT",
+      "tool": "Gemini Chat",
+      "validation": {
+        "notes": [
+          "Approximately 60 seconds"
+        ]
+      }
+    }
+  ],
+  "feedback": [
+    "Describe your actual experience",
+    "Previous AI tool usage",
+    "Rate usability",
+    "How many iterations?",
+    "Your reflection",
+    "Rate the event"
+  ],
+  "participation": [
+    "Use the same registered email for pre-survey and feedback",
+    "Actual participant and event evidence required"
+  ],
+  "duration": [
+    "15–30 seconds for audio",
+    "Approximately 60 seconds for presentation"
+  ]
+}

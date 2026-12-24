@@ -1,0 +1,59 @@
+{
+  "theme": "Pocket cinema",
+  "artifacts": [
+    {
+      "title": "Story title",
+      "type": "TEXT",
+      "tool": "Storyboard Studio",
+      "validation": {}
+    },
+    {
+      "title": "Story script",
+      "type": "TEXT",
+      "tool": "Storyboard Studio",
+      "validation": {}
+    },
+    {
+      "title": "Character illustration",
+      "type": "IMAGE",
+      "tool": "Storyboard Studio",
+      "validation": {}
+    },
+    {
+      "title": "Illustration prompts",
+      "type": "PROMPT_LIST",
+      "tool": "Storyboard Studio",
+      "validation": {}
+    },
+    {
+      "title": "Short video",
+      "type": "VIDEO",
+      "tool": "Storyboard Studio",
+      "validation": {
+        "minDuration": 30,
+        "maxDuration": 45
+      }
+    },
+    {
+      "title": "Video generation link",
+      "type": "VIDEO_GENERATION_LINK",
+      "tool": "Storyboard Studio",
+      "validation": {}
+    },
+    {
+      "title": "Participant reflection",
+      "type": "PARTICIPANT_REFLECTION",
+      "tool": "Participant",
+      "validation": {}
+    }
+  ],
+  "feedback": [
+    "Rate the workshop"
+  ],
+  "duration": [
+    "30–45 seconds for film"
+  ],
+  "participation": [
+    "Teams of two"
+  ]
+}
