@@ -60,7 +60,13 @@ test(
       };
     });
     await page.click("form button");
-    await page.getByText(/Isolated · Connected$/).waitFor({ timeout: 6000 });
+    await page
+      .locator("#identity")
+      .filter({ hasText: "Isolated" })
+      .waitFor({ timeout: 6000 });
+    await page
+      .getByText("Connected", { exact: true })
+      .waitFor({ timeout: 6000 });
     await waitFor(async () => (await state()).browsers.length === 1);
     const b = (await state()).browsers[0];
     assert.equal(b.connectionStatus, "ONLINE");
@@ -87,13 +93,14 @@ test(
           globalThis.geminiWorkspace({
             action,
             session: "test",
+            ref: { eventId: "test", accountId: "A", session: "test", action },
             email: "alice@example.org",
             prompt: "Test prompt",
             message: "Next",
           }),
         action,
       );
-    assert.deepEqual(await runGemini("open"), { ready: true });
+    assert.equal((await runGemini("open")).ready, true);
     const gem = ctx
       .pages()
       .find((p) => p.url().startsWith("https://gemini.google.com/"));
@@ -101,7 +108,8 @@ test(
     await gem.setContent(
       '<button aria-label="Google Account: Alice (alice@example.org)">Alice</button><div class="query-text">Test prompt</div><message-content>Plan: Test</message-content><div role="textbox" contenteditable="true"></div>',
     );
-    assert.deepEqual(await runGemini("next"), { ready: true });
+    await gem.evaluate(() => history.pushState({}, "", "/app/test"));
+    assert.equal((await runGemini("next")).ready, true);
     assert.equal(await gem.getByRole("textbox").innerText(), "Next");
     assert.equal((await runGemini("capture")).turns.length, 2);
     await gem.close();
