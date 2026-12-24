@@ -1,13 +1,46 @@
-# Local trust boundary
+# Security and Privacy Model
 
-The dashboard confirms each close operation. By default only a saved assignment matching the current attempt, meeting and email is eligible. Pinned and navigating tabs are skipped. Including older tabs explicitly allows an exact URL and email match in the paired profile for a timed-out or cancelled row of the latest meeting workflow. That hint identifies a tab, not proof of who is inside the call. Never enable this option if a manually opened matching tab should stay open.
+## Local Trust Boundary
 
-The scripting permission lets the worker restore its two bundled content scripts to a matching Meet tab opened before an extension reload. It does not accept code from the controller. A URL email hint selects a candidate tab, never proof of admission.
+- MeetAutomation assumes **one trusted local Windows operator** on a private machine.
+- Both frontend (`127.0.0.1:3000`) and controller (`127.0.0.1:4100`) bind exclusively to loopback.
+- Controller HTTP endpoints enforce `Host`, `Origin`, and `X-Meet: 1` header checks.
+- Extension WebSocket connections require a `chrome-extension://` origin and the 64-hex secret key stored in `.local-pairing` (mode `0600`).
+- Do **not** expose ports 3000, 4100, or 27017 on your LAN or internet.
 
-Version 1.1.0 adds a Google Account host permission for background identity checks. The worker requests Google Account pages with the profile's existing session and asks Google for a known email when a slot scan misses it. It reads the active account label, never forwards page content and sends only names, emails and signed-out email matches to the paired controller. No cookie API permission is requested. Discovery is profile-wide and includes any newly signed-in Google identity. Use a dedicated browser profile if other users share this device.
+## Browser Extension Least Privilege
 
-Run under a trusted Windows account on a private machine. Loopback, Host, Origin and custom request headers protect against unrelated web pages. Native programs can forge HTTP headers. Any user or process with local controller access can read the shared pairing key and reports, change settings or initiate browser launches. Do not share the computer session, forward ports or publish this service.
+Current MV3 manifest permissions (`extension/manifest.json` v2.2.0):
+- Permissions: `storage`, `alarms`, `scripting` (no `cookies`, no `history`, no `downloads`, no `<all_urls>`).
+- Host permissions: `http://127.0.0.1/*`, `https://myaccount.google.com/*`, `https://gemini.google.com/*`, `https://docs.google.com/forms/*`, `https://meet.google.com/*`.
+- Adapters (`gemini.js`, `forms.js`) are injected strictly on demand into the explicitly requested tab.
 
-The random key stays in .local-pairing and extension local storage. Protect the project and database with Windows permissions. Stop the controller and move the key to private backup storage to rotate, then restart and pair each profile again. Never commit .env, keys, logs or exported reports. The application stores email addresses and meeting metadata in MongoDB until manually removed. It does not collect Google credentials, OTPs, session cookies or tokens.
+## AI & External URL Protections
 
-Only configure trusted browser installations. The launcher checks the executable basename and starts it directly without arguments or shell. It does not verify signatures or select a profile. A paired extension and its human operator are trusted to report truthfully. Reports are self-attestations, unsuitable for proving attendance. The extension has storage, alarms, loopback and Meet access. It attempts to turn off the microphone and camera only on assigned pre-join pages with unambiguous English labels. It does not request device access, turn devices on or click admission or login controls.
+- `MONTHLY_AI_KEY` is read solely on the Node.js backend and never sent to the browser or serialized into diagnostics/backups.
+- Uploaded documents and captured Gemini transcripts are treated as untrusted data; structured outputs are Zod-validated and reject unknown IDs, nonexistent message citations, and URLs inside text-only fields.
+- AI endpoints must use HTTPS (except loopback testing). Redirects are disallowed (`redirect: "error"`). Response envelopes are capped at `1.2 MB`.
+- Public link probes (`backend/monthly/evidence-links.js`) allow only eligible Google Docs/Drive/Gemini share hosts, reject non-public DNS answers (IPv4 unicast check via `ipaddr.js`), pin resolved IPs, cap redirect hops (4), and read no body.
+- Temporary signed media URLs (`blob:`, `data:`, expiring tokens) are flagged and never stored as permanent files.
+
+## File & Backup Security
+
+- Binary uploads are MIME-sniffed from file contents (`file-type`), capped at `24 MiB` (spreadsheets `2 MiB` with ZIP-bomb/macro inspection via `fflate`).
+- All storage paths are validated with `resolve()` and `root + sep` boundary checks; filenames are sanitized to prevent traversal.
+- Backups omit `.env`, `.local-pairing`, API keys, cookies, and tokens. Restores reject unsafe archive paths and SHA-256 mismatches before writing anything.
+
+## Logging & Personal Data Redaction
+
+- `backend/monthly/logger.js` automatically redacts API keys, `Bearer` tokens, emails, 64-hex hashes/pairing secrets, cookies, and passwords.
+- Redacted diagnostic exports (`GET /system/diagnostics`) never include raw keys or full participant records.
+- Nomination ZIP exports default to redacted mode (`details: false`); detailed exports require explicit confirmation.
+
+## Dependency Audit
+
+- Verified with `npm audit --omit=dev`: **0 vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`).
+
+## Remaining Operational Risks
+
+- Native local processes running under the same Windows user can read `.local-pairing`, `.env`, MongoDB, and `.local-monthly`. Protect the Windows account and filesystem permissions.
+- Google account routing uses the `authuser` query parameter on Gemini and Forms URLs, which can remain in browser history.
+- If a credential is ever accidentally exposed, rotate `MONTHLY_AI_KEY` in Google AI Studio and move `.local-pairing` to private backup storage before restarting and re-pairing extensions.
