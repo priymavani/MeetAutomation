@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { io } from "socket.io-client";
 import request from "supertest";
@@ -12,6 +12,7 @@ export async function fixture(t) {
   await mongoose.connect("mongodb://127.0.0.1:27017/" + dbName, {
     serverSelectionTimeoutMS: 4000,
   });
+  const pairing = randomBytes(32).toString("hex");
   let app;
   const clients = [];
   async function stop() {
@@ -25,7 +26,7 @@ export async function fixture(t) {
     await mongoose.disconnect();
   });
   async function start() {
-    app = await controller(port, origin);
+    app = await controller(port, origin, pairing);
     app.server.listen(port, "127.0.0.1");
     await once(app.server, "listening");
   }
